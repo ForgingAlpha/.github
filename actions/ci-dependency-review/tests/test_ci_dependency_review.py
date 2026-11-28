@@ -632,6 +632,7 @@ class CiDependencyReviewTest(unittest.TestCase):
         expressions = (
             "OFL-1.1", "MIT AND OFL-1.1", "OFL-1.1 OR GPL-3.0-only",
             "MPL-2.0", "MPL-2.0 AND MIT", "MPL-2.0 OR GPL-3.0-only",
+            "MIT AND MITNFA", "BSD-2-Clause AND BSD-2-Clause-Views",
             "LGPL-3.0-or-later",
             "Apache-2.0 AND LGPL-3.0-or-later",
             "Apache-2.0 AND LGPL-3.0-or-later AND MIT",
@@ -662,6 +663,7 @@ class CiDependencyReviewTest(unittest.TestCase):
             "GPL-3.0-only", "AGPL-3.0-only",
             "MPL-1.1", "MPL-2.0+", "MPL-2.0-no-copyleft-exception",
             "MPL-2.0 AND GPL-3.0-only", "MPL-2.0 WITH LLVM-exception",
+            "MITNFA AND GPL-3.0-only",
             "OFL-1.0", "OFL-1.1+", "OFL-1.1-RFN", "OFL-1.1-no-RFN",
             "OFL-1.1 AND GPL-3.0-only",
             "MIT AND GPL-3.0-only", "Apache-2.0 WITH LLVM-exception",
