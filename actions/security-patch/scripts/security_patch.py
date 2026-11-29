@@ -290,6 +290,7 @@ class SourceEvidence:
 class SourceCandidate:
     repository: str
     workflow_run: int
+    check_suite_id: int
     pull_request: int
     source_base: str
     source_head: str
@@ -562,6 +563,12 @@ def require_dependabot_commit(commit: dict[str, Any]) -> None:
     )
 
 
+def check_suite_id(payload: Any, key: str) -> int:
+    value = payload.get(key) if isinstance(payload, dict) else None
+    require(type(value) is int and value > 0, "CI check suite ID is missing or invalid")
+    return value
+
+
 def resolve_source_pointer(
     api: GhApi,
     repository: str,
@@ -570,7 +577,7 @@ def resolve_source_pointer(
     expected_pull_request: int | None = None,
     expected_head: str | None = None,
     expected_base: str | None = None,
-) -> tuple[dict[str, Any], int, str, str]:
+) -> tuple[dict[str, Any], int, str, str, int]:
     repository = require_repository(repository)
     workflow_run = require_pr_number(workflow_run, "workflow run")
     run = api.get(f"repos/{repository}/actions/runs/{workflow_run}", fresh=True)
@@ -643,7 +650,7 @@ def resolve_source_pointer(
         allowed_run_heads.add(merge_candidate)
     require(run_head in allowed_run_heads, "CI workflow run is not bound to the live source head")
     require(ref_sha(api, repository, source_branch, fresh=True) == source_base, "source branch moved after CI")
-    return pr, pull_request, source_head, source_base
+    return pr, pull_request, source_head, source_base, check_suite_id(run, "check_suite_id")
 
 
 def latest_check_state(
@@ -652,14 +659,16 @@ def latest_check_state(
     head: str,
     name: str,
     app_id: int,
+    suite_id: int,
 ) -> str:
     named = [run for run in check_runs(api, repository, head, latest=True) if run.get("name") == name]
     trusted = [run for run in named if run.get("app", {}).get("id") == app_id]
-    if not trusted:
-        require(not named, f"required check {name!r} is reported only by an untrusted App")
+    require(not named or bool(trusted), f"required check {name!r} is reported only by an untrusted App")
+    bound = [run for run in trusted if check_suite_id(run.get("check_suite"), "id") == suite_id]
+    if not bound:
         return "pending"
-    require(len(trusted) == 1, f"expected one latest trusted {name!r} check, found {len(trusted)}")
-    run = trusted[0]
+    require(len(bound) == 1, f"expected one latest trusted {name!r} check, found {len(bound)}")
+    run = bound[0]
     require(run.get("head_sha") == head, f"required check {name!r} head mismatch")
     status = run.get("status")
     if status != "completed":
@@ -768,12 +777,13 @@ def build_source_candidate(
     source_branch: str,
     manifest_path: str,
     lock_path: str,
+    expected_suite: int,
     expected_pull_request: int | None = None,
     expected_head: str | None = None,
     expected_base: str | None = None,
     verify_alerts: bool = True,
 ) -> SourceCandidate:
-    pr, pull_request, source_head, source_base = resolve_source_pointer(
+    pr, pull_request, source_head, source_base, suite_id = resolve_source_pointer(
         api,
         repository,
         workflow_run,
@@ -781,6 +791,14 @@ def build_source_candidate(
         expected_pull_request,
         expected_head,
         expected_base,
+    )
+    require(suite_id == expected_suite, "CI workflow check suite changed during source verification")
+    merge_candidate = require_sha(str(pr.get("merge_commit_sha")), "source test merge")
+    latest = latest_ci_workflow(api, repository, (source_head, merge_candidate), CI_WORKFLOW_PATH)
+    require(
+        latest.get("id") == workflow_run and check_suite_id(latest, "check_suite_id") == suite_id
+        and latest.get("status") == "completed" and latest.get("conclusion") == "success",
+        "triggering CI workflow run is not the latest successful run of the governed workflow",
     )
     commits = flatten_pages(
         api.pages(f"repos/{repository}/pulls/{pull_request}/commits?per_page=100", fresh=True),
@@ -799,7 +817,6 @@ def build_source_candidate(
         manifest_path,
         lock_path,
     )
-    merge_candidate = require_sha(str(pr.get("merge_commit_sha")), "source test merge")
     candidate = git_commit(api, repository, merge_candidate)
     require(
         [parent["sha"] for parent in candidate["parents"]] == [source_base, source_head],
@@ -809,6 +826,7 @@ def build_source_candidate(
     return SourceCandidate(
         repository=repository,
         workflow_run=workflow_run,
+        check_suite_id=suite_id,
         pull_request=pull_request,
         source_base=source_base,
         source_head=source_head,
@@ -835,7 +853,7 @@ def wait_for_source_candidate(
     require(0 <= wait_seconds <= 300, "check wait must be between zero and 300 seconds")
     deadline = time.monotonic() + wait_seconds
     while True:
-        _, pull_request, source_head, _ = resolve_source_pointer(
+        _, pull_request, source_head, _, suite_id = resolve_source_pointer(
             api,
             repository,
             workflow_run,
@@ -844,7 +862,7 @@ def wait_for_source_candidate(
             expected_head,
             expected_base,
         )
-        ci_state = latest_check_state(api, repository, source_head, CI_CHECK, TRUSTED_CI_APP_ID)
+        ci_state = latest_check_state(api, repository, source_head, CI_CHECK, TRUSTED_CI_APP_ID, suite_id)
         codeql_state, codeql_run = latest_source_codeql_result(api, repository, source_head)
         if ci_state == "success" and codeql_state in {"success", "neutral"}:
             candidate = build_source_candidate(
@@ -854,6 +872,7 @@ def wait_for_source_candidate(
                 source_branch,
                 manifest_path,
                 lock_path,
+                suite_id,
                 expected_pull_request or pull_request,
                 expected_head or source_head,
                 expected_base,
@@ -2063,6 +2082,36 @@ def require_quality_pointer(
     )
 
 
+def latest_ci_workflow(
+    api: GhApi,
+    repository: str,
+    heads: tuple[str, ...],
+    workflow_path: str,
+) -> dict[str, Any]:
+    matches = []
+    for head in heads:
+        pages = api.pages(
+            f"repos/{repository}/actions/runs?event=pull_request&head_sha={head}&per_page=100",
+            fresh=True,
+        )
+        require(isinstance(pages, list), "workflow-run pagination must be a list")
+        for page in pages:
+            require(isinstance(page, dict), "workflow-run page must be an object")
+            runs = page.get("workflow_runs")
+            require(isinstance(runs, list), "workflow-run page has no workflow_runs list")
+            matches.extend(
+                run for run in runs
+                if isinstance(run, dict) and run.get("path") == workflow_path
+                and run.get("event") == "pull_request" and run.get("head_sha") == head
+                and run.get("repository", {}).get("full_name") == repository
+            )
+    require(bool(matches), "exact trusted CI workflow run is missing")
+    newest = max(github_timestamp(run.get("created_at"), "CI workflow creation time") for run in matches)
+    latest = [run for run in matches if github_timestamp(run.get("created_at"), "CI workflow creation time") == newest]
+    require(len(latest) == 1, "latest CI workflow run is ambiguous")
+    return latest[0]
+
+
 def verify_ci_workflow(
     api: GhApi,
     repository: str,
@@ -2072,28 +2121,7 @@ def verify_ci_workflow(
     production_base: str,
     target_branch: str,
 ) -> dict[str, Any]:
-    pages = api.pages(
-        f"repos/{repository}/actions/runs?event=pull_request&head_sha={head}&per_page=100",
-        fresh=True,
-    )
-    require(isinstance(pages, list), "workflow-run pagination must be a list")
-    runs: list[dict[str, Any]] = []
-    for page in pages:
-        require(isinstance(page, dict), "workflow-run page must be an object")
-        page_runs = page.get("workflow_runs")
-        require(isinstance(page_runs, list), "workflow-run page has no workflow_runs list")
-        runs.extend(page_runs)
-    matches = [
-        run for run in runs
-        if isinstance(run, dict) and run.get("path") == workflow_path
-        and run.get("event") == "pull_request" and run.get("head_sha") == head
-        and run.get("repository", {}).get("full_name") == repository
-    ]
-    require(bool(matches), "exact trusted CI workflow run is missing")
-    newest = max(github_timestamp(run.get("created_at"), "CI workflow creation time") for run in matches)
-    latest = [run for run in matches if github_timestamp(run.get("created_at"), "CI workflow creation time") == newest]
-    require(len(latest) == 1, "latest CI workflow run is ambiguous")
-    run = latest[0]
+    run = latest_ci_workflow(api, repository, (head,), workflow_path)
     require_quality_pointer(run, pull_request, production_base, head, target_branch, "CI workflow")
     require(run.get("status") == "completed" and run.get("conclusion") == "success", "latest trusted CI workflow run is not successful")
     require(isinstance(run.get("check_suite_id"), int) and run["check_suite_id"] > 0, "CI workflow check suite is missing")
