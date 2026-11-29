@@ -162,7 +162,13 @@ def validate_policy_assignment(catalog: dict[str, Any], repository: str, policy:
 def validate_projection(
     catalog: dict[str, Any], repository: str, mise_toml: dict[str, Any], mise_lock: dict[str, Any]
 ) -> str:
-    runtime_tuple = current_tuple(catalog, repository)
+    return validate_tuple_projection(current_tuple(catalog, repository), repository, mise_toml, mise_lock)
+
+
+def validate_tuple_projection(
+    runtime_tuple: dict[str, Any], repository: str, mise_toml: dict[str, Any], mise_lock: dict[str, Any]
+) -> str:
+    """Check a lock against a tuple already selected by trusted checking code."""
     tool_specs = runtime_tuple["tools"]
     expected_tools = {tool: spec["version"] for tool, spec in tool_specs.items()}
     actual_tools = mise_toml.get("tools")
