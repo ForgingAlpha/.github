@@ -495,7 +495,8 @@ def layouts(root, revision, policy):
     if manifest and four.ENROLLMENT.encode() in manifest:
         record = four.decode(manifest)
         if isinstance(record, dict) and four.ENROLLMENT in record:
-            require(record.get("schema_version") == 3, "unsupported selected source manifest version")
+            require(type(record.get("schema_version")) is int and record["schema_version"] in (3, 5),
+                    "unsupported selected source manifest version")
             successor = selection(record[four.ENROLLMENT])
             require(not prepared or prepared == successor, "conflicting protected source selections")
             return old, successor, True
