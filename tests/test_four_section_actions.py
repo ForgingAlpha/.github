@@ -154,12 +154,21 @@ class FourSectionActions(unittest.TestCase):
         self.assertIn("only the exact Requirements digest", self.run_policy(1))
 
     def test_retirement_requires_exact_selected_text_and_authored_metadata(self):
+        self.check_retirement(3)
+
+    def test_product_retirement_derives_only_the_same_file_parent_digest(self):
+        self.check_retirement(5)
+
+    def check_retirement(self, version):
         # A previously bound canonical detail can move into its own selector.
         # Set up the adopted v3 manifest, including an independently bound sibling.
         old_path = "docs/observations.md"
         path = "docs/requirements.md"
         prior_readme = README.replace(old_path.encode(), path.encode())
-        data = (b"---\nstatus: approved\ntags: [history]\n---\n# Requirements\n\n"
+        intent_hash = CASES["digests"]["intent"]
+        audit_hash = "a" * 64
+        data = (f"---\nstatus: approved\ntags: [history]\nintent_sha256: {intent_hash}\n"
+                f"audit_sha256: {audit_hash}\n---\n# Requirements\n\n".encode() +
                 b"See the [Intent](../README.md#intent).\n\n## Traceability\n\nKeep the original value.\n")
         self.f.write("README.md", prior_readme)
         (self.f.repo / old_path).unlink()
@@ -172,25 +181,40 @@ class FourSectionActions(unittest.TestCase):
         rows[3]["upstream"][0]["sha256"] = req
         self.save()
         self.f.adopt_migration()
+        if version == 5:
+            self.use_product_format()
+            self.product_event()
+            self.run_policy()
+            self.f.adopt_migration()
+            self.manifest["details"] = [row for row in self.manifest["details"] if row["path"] != path]
+            # The source retains its old parent assertion; the README binds the new Intent.
+            prior_readme = prior_readme.replace(b"original observations", b"corrected observations")
+        else:
+            rows.remove(rows[3])
+            del rows[2]["upstream"][1]["detail_sha256"]
+            self.meta[TRIO[1]]["intent_sha256"] = intent_hash
         (self.f.repo / path).unlink()
-        rows.remove(rows[3])
-        del rows[2]["upstream"][1]["detail_sha256"]
-        self.meta[TRIO[1]]["tags"] = ["history"]
+        self.meta[TRIO[1]].update(tags=["history"], audit_sha256=audit_hash)
         body = b"See the [Intent](#intent).\n\n### Traceability\n\nKeep the original value."
         def submit(content):
             readme = prior_readme.replace(prior_readme.split(b"## Requirements\n\n")[1].split(b"\n\n")[0], content)
             self.f.write("README.md", readme)
-            value = sha(legacy.policy.readme_sections(readme).sections["Requirements"])
-            rows[1]["sha256"] = rows[2]["upstream"][1]["sha256"] = value
+            if version == 3:
+                value = sha(legacy.policy.readme_sections(readme).sections["Requirements"])
+                rows[1]["sha256"] = rows[2]["upstream"][1]["sha256"] = value
             self.save()
+            if version == 5:
+                self.product_event()
         submit(body)
         self.run_policy()
         for changed in (body.replace(b"original ", b""), b";\n\n" + body):
             submit(changed)
             self.assertIn("incomplete transfer", self.run_policy(1))
-        self.meta[TRIO[1]].pop("tags")
-        submit(body)
-        self.assertIn("transferred source metadata", self.run_policy(1))
+        for field in ("tags", "audit_sha256"):
+            value = self.meta[TRIO[1]].pop(field)
+            submit(body)
+            self.assertIn("transferred source metadata: " + field, self.run_policy(1))
+            self.meta[TRIO[1]][field] = value
 
     def test_stale_child_even_after_parent_hash_refresh(self):
         self.f.adopt_migration()
@@ -208,6 +232,94 @@ class FourSectionActions(unittest.TestCase):
         self.manifest["sources"][0]["sha256"] = changed
         self.save()
         self.assertIn("wrong upstream selector or digest", self.run_policy(1))
+
+    def use_product_format(self):
+        self.manifest = {
+            "schema_version": 5, KEY: self.manifest[KEY], "source_metadata": self.meta,
+            "details": [{"id": row["id"], "path": row["path"], "sha256": row["sha256"],
+                         "owners": [edge["path"] for edge in row["upstream"]]}
+                        for row in self.manifest["sources"] if row["path"] not in TRIO],
+        }
+        self.save()
+
+    def product_event(self, route="direct"):
+        # Use the checked policy's route catalog and the normal provider-bound entrypoint.
+        catalog = SCRIPTS.parents[1] / "ci-merge-flow/routes.json"
+        identity = json.loads(catalog.read_bytes())[route][0]
+        self.f.event["repository"]["id"] = identity
+        self.f.env["GITHUB_REPOSITORY_ID"] = str(identity)
+        self.f.save_event()
+
+    def test_product_format_derives_from_the_head_and_the_distinct_checked_merge(self):
+        self.meta[TRIO[1]]["intent_sha256"] = CASES["digests"]["intent"]
+        self.save()
+        self.f.adopt_migration()
+        del self.meta[TRIO[1]]["intent_sha256"]
+        self.use_product_format()
+        self.product_event()
+        self.assertIn(CASES["digests"]["intent"], self.run_policy())
+        pointer = legacy.route.checking_baseline().approved_readme_pointer(
+            self.f.repo, self.f.event, {"repository": self.f.env["GITHUB_REPOSITORY"],
+                                       "repository_id": self.f.event["repository"]["id"], "profile": "site"})
+        self.assertEqual(pointer, legacy.route.four_reader().NATIVE_POINTER)
+        # A first release comparing the previous format on main can include normal README edits.
+        head_readme = README.replace(b"original observations", b"source observations")
+        self.f.write("README.md", head_readme)
+        self.f.head = self.f.commit()
+        self.f.refresh_event()
+        self.product_event()
+        self.assertIn(legacy.policy.readme_intent(head_readme).sha256, self.run_policy())
+        self.f.adopt_migration()
+        next_readme = head_readme.replace(b"source observations", b"recorded observations")
+        self.f.write("README.md", next_readme)
+        self.f.head = self.f.commit()
+        self.f.refresh_event()
+        self.product_event()
+        self.f.git("checkout", "--detach", self.f.base)
+        self.f.git("merge", "--no-ff", "--no-commit", self.f.head)
+        merged_readme = next_readme.replace(b"recorded observations", b"corrected observations")
+        self.f.write("README.md", merged_readme)
+        test_merge = self.f.commit()
+        self.f.env["GITHUB_SHA"] = test_merge
+        out = self.run_policy()
+        seen = {row["revision"]: row["digests"][TRIO[0]] for line in out.splitlines()
+                if line.startswith("Four-section digests ")
+                for row in [json.loads(line.removeprefix("Four-section digests "))]}
+        self.assertEqual(seen, {self.f.head: legacy.policy.readme_intent(next_readme).sha256,
+                                test_merge: legacy.policy.readme_intent(merged_readme).sha256})
+
+    def test_product_format_keeps_pinned_details_and_authored_metadata(self):
+        self.meta[TRIO[1]]["audit_sha256"] = "a" * 64
+        self.save()
+        self.f.adopt_migration()
+        self.use_product_format()
+        del self.meta[TRIO[1]]["audit_sha256"]
+        self.save()
+        self.product_event()
+        self.assertIn("preserve authored governing metadata", self.run_policy(1))
+        self.meta[TRIO[1]]["audit_sha256"] = "a" * 64
+        self.save()
+        self.product_event()
+        self.run_policy()
+        self.f.adopt_migration()
+        self.f.write("docs/observations.md", b"# New detail\n")
+        self.save()
+        self.product_event()
+        self.assertIn("wrong governing source digest: docs/observations.md", self.run_policy(1))
+
+    def test_product_format_needs_adopted_product_scope(self):
+        self.use_product_format()
+        self.product_event()
+        self.assertIn("require an adopted four-section product scope", self.run_policy(1))
+        with self.assertRaisesRegex(ValueError, "require an adopted four-section product scope"):
+            legacy.route.check_site_snapshot(self.f.repo, self.f.head, legacy.policy, self.manifest[KEY])
+        self.f.git("checkout", "--detach", self.f.base)
+        self.meta, self.manifest = documents()
+        self.convert()
+        self.f.adopt_migration()
+        self.use_product_format()
+        self.product_event("main-only")
+        self.assertIn("require a reviewed product release route", self.run_policy(1))
 
     def test_inline_example_escaped_and_comment_links_cannot_bind_detail(self):
         self.f.adopt_migration()

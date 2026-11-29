@@ -53,6 +53,7 @@ def digest(data):
 
 @dataclass
 class Snapshot:
+    version: int
     selection: object
     metadata: dict
     details: set
@@ -154,32 +155,48 @@ def detail_links(data, policy):
     return result
 
 
-def snapshot(policy, read, prefix, *, canonical=False):
+def snapshot(policy, read, prefix, *, canonical=False, product=False):
     """read() accepts only a regular blob at the already selected revision."""
     manifest = decode(read(prefix + MANIFEST))
-    required = {"schema_version", "sources", "local_instructions", "source_metadata"}
-    allowed = required | ({ENROLLMENT} if not prefix else set())
-    require(isinstance(manifest, dict) and required <= manifest.keys() <= allowed
-            and type(manifest["schema_version"]) is int and manifest["schema_version"] == 3,
+    require(isinstance(manifest, dict) and type(manifest.get("schema_version")) is int,
             "invalid four-section manifest fields")
+    version = manifest["schema_version"]
+    required = {"schema_version", "source_metadata"}
+    optional = {ENROLLMENT} if not prefix else set()
+    if version == 3:
+        required.update(("sources", "local_instructions"))
+    else:
+        require(version == 5 and product and not canonical,
+                "commit-derived bindings require an adopted four-section product scope")
+        optional.add("details")
+    require(required <= manifest.keys() <= required | optional, "invalid four-section manifest fields")
+
     selection = policy.readme_sections(read(prefix + "README.md"))
-    selectors = (*TRIO, LOCAL)
-    content = dict(zip(selectors, selection.sections.values(), strict=True))
+    content = dict(zip((*TRIO, LOCAL), selection.sections.values(), strict=True))
     hashes = {path: digest(data) for path, data in content.items()}
-    require(manifest["local_instructions"] == {"path": LOCAL, "sha256": hashes[LOCAL]},
-            "wrong Local Instructions binding")
     metadata = manifest["source_metadata"]
     require(isinstance(metadata, dict) and metadata.keys() == set(TRIO[1:])
             and all(isinstance(values, dict) for values in metadata.values()), "invalid source metadata")
     metadata = {TRIO[0]: selection.metadata, **metadata}
-    rows = manifest["sources"]
-    require(isinstance(rows, list) and 3 <= len(rows) <= 128, "invalid four-section sources")
+
+    if version == 3:
+        require(manifest["local_instructions"] == {"path": LOCAL, "sha256": hashes[LOCAL]},
+                "wrong Local Instructions binding")
+        rows = manifest["sources"]
+        require(isinstance(rows, list) and 3 <= len(rows) <= 128, "invalid four-section sources")
+        require(all(isinstance(row, dict) and row.keys() == {"id", "path", "sha256", "upstream"}
+                    for row in rows), "invalid four-section source entry")
+    else:
+        detail_rows = manifest.get("details", [])
+        require(isinstance(detail_rows, list) and len(detail_rows) <= 125 and
+                all(isinstance(row, dict) and row.keys() == {"id", "path", "sha256", "owners"}
+                    and row["path"] not in TRIO for row in detail_rows), "invalid normative details")
+        rows = [{"id": metadata[path].get("id", prefix + path), "path": path} for path in TRIO] + detail_rows
+
     entries, identities, details = {}, {}, set()
     total_bytes = 0
     for row in rows:
-        require(isinstance(row, dict) and row.keys() == {"id", "path", "sha256", "upstream"},
-                "invalid four-section source entry")
-        path, identity, expected = row["path"], row["id"], row["sha256"]
+        path, identity = row["path"], row["id"]
         require(isinstance(path, str) and path not in entries
                 and isinstance(identity, str) and re.fullmatch(r"[^\s\x00-\x1f\x7f]{1,512}", identity)
                 and identity not in identities.values(), "invalid or duplicate source identity or path")
@@ -192,7 +209,8 @@ def snapshot(policy, read, prefix, *, canonical=False):
             require(data.decode("utf-8").strip() and b"\0" not in data, "empty or binary normative detail")
             hashes[path] = digest(data)
             details.add(path)
-        require(hashes[path] == expected, "wrong governing source digest: " + path)
+        if version == 3 or path in details:
+            require(hashes[path] == row["sha256"], "wrong governing source digest: " + path)
         entries[path], identities[path] = row, identity
     require(set(TRIO) <= entries.keys(), "incomplete governing source trio")
 
@@ -200,12 +218,17 @@ def snapshot(policy, read, prefix, *, canonical=False):
         return {"path": path, "sha256": hashes[path]}
 
     owner_details = {owner: {} for owner in TRIO}
+    links = {owner: detail_links(content[owner], policy) for owner in TRIO} if details else {}
     for path in sorted(details):
-        owners = entries[path]["upstream"]
-        require(isinstance(owners, list), "invalid normative detail owners")
-        for selector in TRIO:
-            if edge(selector) in owners:
-                owner_details[selector][path] = hashes[path]
+        owners = entries[path]["upstream" if version == 3 else "owners"]
+        require(isinstance(owners, list) and owners, "missing normative detail owner")
+        choices = [(owner, edge(owner) if version == 3 else owner) for owner in TRIO]
+        require(owners == [value for _, value in choices if value in owners],
+                "wrong normative detail owner or digest")
+        for owner, value in choices:
+            if value in owners:
+                require(path in links[owner], "missing link to normative detail: " + path)
+                owner_details[owner][path] = hashes[path]
 
     def parent_edge(path):
         binding = edge(path)
@@ -216,8 +239,9 @@ def snapshot(policy, read, prefix, *, canonical=False):
 
     for index, selector in enumerate(TRIO):
         values = metadata[selector]
-        require(entries[selector]["upstream"] == [parent_edge(path) for path in TRIO[:index]],
-                "wrong upstream selector or digest: " + selector)
+        if version == 3:
+            require(entries[selector]["upstream"] == [parent_edge(path) for path in TRIO[:index]],
+                    "wrong upstream selector or digest: " + selector)
         require((canonical and "status" not in values) or values.get("status") in ("approved", "provisional"),
                 "missing or unsupported authored status: " + selector)
         require(values.get("id", prefix + selector) == identities[selector], "wrong source identity: " + selector)
@@ -226,15 +250,9 @@ def snapshot(policy, read, prefix, *, canonical=False):
             require(values.get(kind, identities[path]) == identities[path]
                     and values.get(kind + "_sha256", hashes[path]) == hashes[path],
                     "wrong authored upstream identity or digest: " + selector)
-    links = {owner: detail_links(content[owner], policy) for owner in TRIO}
-    for path in details:
-        edges = entries[path]["upstream"]
-        require(isinstance(edges, list) and edges, "missing normative detail owner")
-        owners = [selector for selector in TRIO if edge(selector) in edges]
-        require(edges == [edge(owner) for owner in owners], "wrong normative detail owner or digest")
-        for owner in owners:
-            require(path in links[owner], "missing link to normative detail: " + path)
-    return Snapshot(selection, metadata, details, hashes, identities, owner_details)
+            require(version == 3 or kind + "_sha256" not in values,
+                    "same-file parent digests are derived from the tested commit")
+    return Snapshot(version, selection, metadata, details, hashes, identities, owner_details)
 
 
 def relocated_destination(target, directory):
@@ -330,10 +348,13 @@ def check_source_transfer(route, policy, root, subject, prefix, before, after):
                     "retired governing detail remains present: " + path)
             old_meta, _ = route.metadata(policy, old)
             parents = {p.split("#")[1] + "_sha256": after.digests[p] for p in TRIO[:i]}
+            target_metadata = after.metadata[selector]
+            if after.version == 5:
+                target_metadata = target_metadata | parents
             for source in (old_meta, before.metadata[selector] if before else {}):
                 for field, value in source.items():
-                    require(field in after.metadata[selector]
-                            and same_metadata(after.metadata[selector][field], parents.get(field, value)),
+                    require(field in target_metadata
+                            and same_metadata(target_metadata[field], parents.get(field, value)),
                             "changed or removed transferred source metadata: " + field)
             body = transferred_detail(policy, old, upstream=prior_hashes)
             title = kind.title()
@@ -366,7 +387,7 @@ def check_pair(route, policy, root, subject, protected, proposed, *, caller_scop
     _, new_scopes, new_converted = proposed
     branch = subject.branch
     require(branch in scopes and new_converted and scopes == new_scopes,
-            "conversion requires unchanged protected scope enrollment and complete v3 bindings")
+            "conversion requires unchanged protected scope enrollment and complete four-section bindings")
     enrolled = scopes[branch]
     require(set(old.get(branch, [])) <= set(enrolled)
             and (caller_scopes is None or set(enrolled) == set(caller_scopes)),
@@ -394,9 +415,18 @@ def check_pair(route, policy, root, subject, protected, proposed, *, caller_scop
         prefix = "" if scope == "." else scope + "/"
         def load(rev):
             return snapshot(policy, lambda name: route.blob(root, rev, name), prefix,
-                            canonical=subject.repository == "ForgingAlpha/control-plane")
+                            canonical=subject.repository == "ForgingAlpha/control-plane", product=converted)
         before = load(subject.base) if converted else None
         after = load(subject.head)
+        if after.version == 5 or (before and before.version == 5):
+            product_route = route.checking_baseline().merge_flow().assigned_route(subject.repository_id)
+            require(product_route in {"direct", "development", "staged"},
+                    "commit-derived bindings require a reviewed product release route")
+        switching = before and before.version != after.version
+        if switching:
+            require(before.identities == after.identities and all(
+                before.detail_owners[owner].keys() == after.detail_owners[owner].keys() for owner in TRIO),
+                "format change must preserve governing source identities and detail ownership")
         ids = {after.identities[selector] for selector in TRIO}
         require(all_ids.isdisjoint(ids), "duplicate governing identity across scopes")
         all_ids.update(ids)
@@ -408,9 +438,15 @@ def check_pair(route, policy, root, subject, protected, proposed, *, caller_scop
                     "unbound competing legacy document: " + name)
         metadata = before.metadata if before else {
             selector: previous[prefix + selector.split("#")[1]] for selector in TRIO}
-        for selector in TRIO:
+        for index, selector in enumerate(TRIO):
             old_meta, new_meta = metadata[selector], after.metadata[selector]
             provisional |= "provisional" in (old_meta.get("status"), new_meta.get("status"))
+            if switching:
+                redundant = {path.split("#")[1] + "_sha256" for path in TRIO[:index]}
+                require(same_metadata({k: v for k, v in old_meta.items() if k not in redundant},
+                                      {k: v for k, v in new_meta.items() if k not in redundant}),
+                        "format change must preserve authored governing metadata")
+                continue
             for key, value in old_meta.items():
                 if key.endswith("_sha256"):
                     require(key in new_meta, "removed authored governing digest")
@@ -433,7 +469,7 @@ def check_pair(route, policy, root, subject, protected, proposed, *, caller_scop
             require(digest(original) == after.digests[TRIO[0]], "conversion changed protected Intent")
         if converted:
             allowed.update(prefix + path for path in ("README.md", MANIFEST, *after.details))
-        print("Four-section digests " + json.dumps({"scope": scope, "digests": after.digests}, sort_keys=True))
+        print("Four-section digests " + json.dumps({"revision": subject.head, "scope": scope, "digests": after.digests}, sort_keys=True))
     if provisional:
         require(converted and not classified and route.changed_paths(root, subject.base, subject.head) <= allowed,
                 "provisional repair requires only governing definition changes")

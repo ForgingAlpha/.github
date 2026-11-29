@@ -183,6 +183,12 @@ section supplies repository working rules. A change confined to those rules must
 identified as an instruction change and must preserve the three governing digests.
 Reject a missing or invalid selected section or detail binding.
 
+An enrolled product may derive the four section digests from the README at
+each tested Git revision. Requirements binds Intent at that revision.
+Architecture binds both Intent and Requirements there. Reviewers assess how
+an upstream edit affects its dependents under the existing approval process.
+Separately bound sources retain their explicit identities and digests.
+
 The standalone policy action reads `readme_intent_scopes` from the root
 Requirements on the protected base. A branch entry for `dev` or `main` selects
 the repository root and may name top-level components with their own README
@@ -1127,6 +1133,13 @@ aggregation move to the shared-CI owner; the product owner retains product behav
 command meaning and test completeness. Exact approval remains with the designated human.
 Consumers of the existing composites use
 `ForgingAlpha/.github/actions/<action>@main`. Self-CI exercises proposed implementations locally. Its lifecycle policy step uses the released shared action so the pull request cannot supply the checker that admits its own governing sources. Candidate policy code runs in the local test suites.
+
+For an adopted four-section product, the checker reads each scope's README
+from the exact consumer commit. A PR head and its distinct test merge each
+produce their own section digests. A push uses the checked push commit.
+The release route comes from the trusted repository assignment. The product
+manifest supplies the protected scope selection, authored metadata and any
+separately bound detail files.
 
 The protected workflow `.github/workflows/request-auto-merge.yml` binds its
 defining source and compares current effective branch rules with the settings owner’s
@@ -2117,6 +2130,39 @@ root and `catalog/` definitions for product changes into `dev`. Each scope
 needs its approved README Intent, Requirements and Architecture with current
 upstream references. The usual product CI, including the policy step inside
 `ci-rust`, validates the selected scopes and runs its product checks.
+
+After all readers on the product's release route support schema 5, an
+already converted product can migrate `docs/governing-source-bindings.json`.
+The repository ID must have a `direct`, `development` or `staged` assignment.
+Complete any first-promotion check that requires schema 3 before migrating.
+If the target branch has different authored metadata, source identities or
+detail owners, reconcile those differences before changing formats.
+Set `schema_version` to `5`. Keep `source_metadata` and the root
+`readme_four_section_scopes` declarations in the manifest and Requirements
+metadata. Remove `sources`, `local_instructions` and the same-file
+parent digests in Requirements and Architecture metadata. If a separate detail
+file was bound, list its `id`, `path`, `sha256` and `owners` in `details`.
+List owning README section selectors in Intent, Requirements, Architecture
+order. Omit `details` when the scope has none. An ordinary README edit
+then needs only the README change. CI reports the tested revision and section
+digests for review.
+
+A root enrolled only on `dev` with no details or extra authored metadata has
+this manifest. Keep any additional metadata already adopted for your product.
+
+```json
+{
+  "schema_version": 5,
+  "readme_four_section_scopes": {"dev": ["."]},
+  "source_metadata": {
+    "README.md#requirements": {
+      "status": "approved",
+      "readme_four_section_scopes": {"dev": ["."]}
+    },
+    "README.md#architecture": {"status": "approved"}
+  }
+}
+```
 
 An enrolled four-section scope can retire its bound `docs/requirements.md` or
 `docs/architecture.md` into the corresponding README section. Place the complete
