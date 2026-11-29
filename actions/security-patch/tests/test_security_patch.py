@@ -359,6 +359,8 @@ def source_candidate_fixture() -> SourceClassificationApi:
     run_id = 901
     api.gets[f"repos/{repository}/actions/runs/{run_id}"] = {
         "id": run_id,
+        "check_suite_id": 801,
+        "created_at": "2026-08-16T11:00:00Z",
         "name": "CI",
         "path": ".github/workflows/ci.yml",
         "event": "pull_request",
@@ -370,6 +372,11 @@ def source_candidate_fixture() -> SourceClassificationApi:
         "head_sha": sha("b"),
         "pull_requests": [],
     }
+    run = api.gets[f"repos/{repository}/actions/runs/{run_id}"]
+    for head, runs in ((sha("b"), [run]), (sha("c"), [])):
+        api.page_values[f"repos/{repository}/actions/runs?event=pull_request&head_sha={head}&per_page=100"] = [
+            {"workflow_runs": runs}
+        ]
     api.page_values[f"repos/{repository}/commits/{sha('b')}/pulls?per_page=100"] = [[{
         "number": 17,
         "state": "open",
@@ -405,6 +412,7 @@ def source_candidate_fixture() -> SourceClassificationApi:
         "check_runs": [
             {
                 "name": "CI",
+                "check_suite": {"id": 801},
                 "head_sha": sha("b"),
                 "status": "completed",
                 "conclusion": "success",
@@ -1178,13 +1186,45 @@ class SecurityPatchSourceWorkflowTest(unittest.TestCase):
         checks = api.page_values[
             f"repos/ForgingAlpha/alphaapps-site/commits/{sha('b')}/check-runs?filter=latest&per_page=100"
         ][0]["check_runs"]
-        checks[0]["app"]["id"] = 9999
+        checks[0].update(app={"id": 9999}, check_suite={"id": 802})
         with self.assertRaisesRegex(security_patch.PolicyError, "untrusted App"):
-            self.preflight(api)
-        checks[0]["app"]["id"] = security_patch.TRUSTED_CI_APP_ID
+            self.classify(api)
+        self.assertFalse(api.posts)
+        checks[0].update(app={"id": security_patch.TRUSTED_CI_APP_ID}, check_suite={"id": 801})
         checks[1]["conclusion"] = "failure"
         with self.assertRaisesRegex(security_patch.PolicyError, "without success"):
             self.preflight(api)
+
+    def test_source_ci_requires_the_triggering_runs_check_suite(self):
+        api = source_candidate_fixture()
+        checks = api.page_values[
+            f"repos/ForgingAlpha/alphaapps-site/commits/{sha('b')}/check-runs?filter=latest&per_page=100"
+        ][0]["check_runs"]
+        ci = checks[0]
+        checks.append(dict(ci, check_suite={"id": 802}))
+        self.assertEqual(self.preflight(api).check_suite_id, 801)
+
+        ci["conclusion"] = "failure"
+        with self.assertRaisesRegex(security_patch.PolicyError, "without success"):
+            self.classify(api)
+        checks.remove(ci)
+        with self.assertRaisesRegex(security_patch.PolicyError, "bounded deadline"):
+            self.classify(api)
+        self.assertFalse(api.posts)
+
+    def test_superseded_source_run_cannot_classify_the_same_head(self):
+        api = source_candidate_fixture()
+        repo = "ForgingAlpha/alphaapps-site"
+        run = api.gets[f"repos/{repo}/actions/runs/901"]
+        head = sha("c")
+        newer = dict(run, id=902, check_suite_id=802, created_at="2026-08-16T11:01:00Z",
+                     head_sha=head, status="in_progress", conclusion=None, path=".github/workflows/other.yml")
+        api.page_values[f"repos/{repo}/actions/runs?event=pull_request&head_sha={head}&per_page=100"][0]["workflow_runs"].append(newer)
+        self.assertEqual(self.preflight(api).workflow_run, 901)
+        newer["path"] = run["path"]
+        with self.assertRaisesRegex(security_patch.PolicyError, "not the latest"):
+            self.classify(api)
+        self.assertFalse(api.posts)
 
     def test_preflight_accepts_full_live_codeql_neutral_after_exact_lock_classification(self):
         api = source_candidate_fixture()
