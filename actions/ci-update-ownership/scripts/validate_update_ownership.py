@@ -216,7 +216,7 @@ def validate_central_preset(config: dict[str, Any]) -> None:
         for update_type, age in {"patch": "3 days", "minor": "7 days", "major": "30 days"}.items()
     }
     admitted_rules.update({
-        "mise": {"matchManagers": ["mise"], "enabled": False},
+        "runtime projections": {"matchManagers": ["mise", "nodenv"], "enabled": False},
         "separate majors": {"matchUpdateTypes": ["major"], "groupName": None},
         "weekly batch": {
             "matchUpdateTypes": ROUTINE_TYPES,
