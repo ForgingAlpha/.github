@@ -270,13 +270,13 @@ class UpdateOwnershipTest(unittest.TestCase):
         with self.assertRaisesRegex(update_ownership.OwnershipError, "repeats update block"):
             update_ownership.validate_security_only_dependabot(config)
 
-    def test_central_preset_keeps_mise_projection_read_only(self):
+    def test_central_preset_keeps_runtime_projections_read_only(self):
         config = update_ownership.load_json(PRESET)
-        mise_rule = next(rule for rule in config["packageRules"] if rule.get("matchManagers") == ["mise"])
-        self.assertIs(mise_rule["enabled"], False)
+        projection_rule = next(rule for rule in config["packageRules"] if rule.get("matchManagers") == ["mise", "nodenv"])
+        self.assertIs(projection_rule["enabled"], False)
         self.assertEqual(config["lockFileMaintenance"], {"enabled": False})
 
-        for key, value in (("enabled", True), ("matchManagers", ["mise", "npm"]), ("enabled", 0)):
+        for key, value in (("enabled", True), ("matchManagers", ["mise"]), ("matchManagers", ["mise", "npm"]), ("enabled", 0)):
             with self.subTest(key=key, value=value):
                 changed = copy.deepcopy(config)
                 changed["packageRules"][0][key] = value
