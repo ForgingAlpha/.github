@@ -23,8 +23,8 @@
   },
   "packageRules": [
     {
-      "description": "Keep centrally governed mise projections read-only until the constrained writer is active",
-      "matchManagers": ["mise"],
+      "description": "Keep mise and .node-version projections owned by the central runtime profile",
+      "matchManagers": ["mise", "nodenv"],
       "enabled": false
     },
     {
