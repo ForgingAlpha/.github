@@ -8,10 +8,14 @@ checks and axe configuration.
 ## Website setup
 
 Commit `@playwright/test` and `@axe-core/playwright` as development dependencies
-with matching npm lockfile entries. Use a runner with the OS libraries required by
-the selected Playwright browsers. The installation command downloads the matching
-browser binaries without installing system packages. CI and developers run the
-same commands from the website package root, after `npm ci` and the production build:
+with matching npm lockfile entries. PR mode downloads only Chromium and requires
+its OS libraries to be present on the runner. Release mode uses
+`playwright install --with-deps chromium firefox webkit` to install the browsers
+and their OS dependencies. On Ubuntu, the runner must allow Playwright to install
+packages with apt, using sudo when running as a non-root user.
+
+After `npm ci` and the production build, run these commands from the website
+package root in CI and locally.
 
 ```sh
 node "$SHARED_CHECKOUT/actions/ci-site-browser/install.cjs" pr
