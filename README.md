@@ -211,6 +211,22 @@ identical to that head. The checker SHALL verify the complete governing inventor
 approved metadata and source bindings. Later main changes use main's adopted
 selection. Existing branch admission and human approvals apply throughout.
 
+Two further direct-release sites may enroll and promote the approved schema-5
+definitions on protected `dev` under the same two-PR procedure.
+
+| Repository | Repository ID | Legacy protected `main` |
+| --- | --- | --- |
+| `ForgingAlpha/alphaapps-site` | `1151008489` | `720e695848b6fee55fedb55e0b59601fc5753b7f` |
+| `ForgingAlpha/turnkeyleads-site` | `960093720` | `bea943b7db560662cf4ef1ac8fd3bfc90e37864c` |
+
+At enrollment and first release the checker SHALL read the approved legacy
+Intent, Requirements and Architecture from the listed `main`, validate their
+authored upstream bindings and verify that each successor preserves its legacy
+metadata. Enrollment SHALL add only the two root `main` selections to the
+manifest on the current protected `dev` base. First release SHALL validate the
+schema-5 README and its bindings at the current protected `dev` head. The existing
+inventory, ancestry, checked-tree, route and approval requirements apply.
+
 For a first documentation-only promotion enrolled under REQ-026, the central
 workflow MAY use the approved four-section README on protected `dev` as its
 governing baseline. The direct release PR SHALL propose the exact current
