@@ -3,6 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const { spawnSync } = require('node:child_process');
 const path = require('node:path');
 const os = require('node:os');
 const { modeFrom, lockedTool, siteSettings, builtSite } = require('../site.cjs');
@@ -100,7 +101,7 @@ test('required projects cannot pass through empty, skipped or expected-to-fail j
   assert.equal(fs.readFileSync(completion, 'utf8'), 'passed');
 });
 
-test('a successful CLI exit alone cannot certify the required browser projects', (t) => {
+function playwrightFixture(t, cliSource) {
   const root = fixture(t);
   const deps = { '@playwright/test': '1.0.0', '@axe-core/playwright': '1.0.0' };
   const packages = { '': { devDependencies: deps } };
@@ -110,16 +111,36 @@ test('a successful CLI exit alone cannot certify the required browser projects',
     fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ name, version, exports: { './cli': './cli.cjs' } }));
     packages[`node_modules/${name}`] = { version, integrity: 'fixture' };
   }
-  fs.writeFileSync(path.join(root, 'node_modules/@playwright/test/cli.cjs'), 'process.exit(0)');
+  fs.writeFileSync(path.join(root, 'node_modules/@playwright/test/cli.cjs'), cliSource);
   fs.writeFileSync(path.join(root, 'package.json'), JSON.stringify({ devDependencies: deps, scripts: { preview: 'fixture' } }));
   fs.writeFileSync(path.join(root, 'package-lock.json'), JSON.stringify({ packages }));
+  return root;
+}
+
+test('the installer requests OS dependencies only for the release browser matrix', (t) => {
+  const root = playwrightFixture(t, 'console.log(JSON.stringify(process.argv.slice(2)))');
+  const expected = {
+    pr: ['install', 'chromium'],
+    release: ['install', '--with-deps', 'chromium', 'firefox', 'webkit'],
+  };
+  for (const [mode, args] of Object.entries(expected)) {
+    const install = spawnSync(process.execPath, [path.join(__dirname, '../install.cjs'), mode], {
+      cwd: root, encoding: 'utf8',
+    });
+    assert.equal(install.status, 0, install.stderr);
+    assert.deepEqual(JSON.parse(install.stdout), args);
+  }
+});
+
+test('a successful CLI exit alone cannot certify the required browser projects', (t) => {
+  const root = playwrightFixture(t, 'process.exit(0)');
   fs.writeFileSync(path.join(root, 'site-browser.json'), JSON.stringify({
     baseURL: 'http://127.0.0.1:4321/', serve: 'preview', testDir: 'journeys',
   }));
   fs.mkdirSync(path.join(root, 'journeys'));
   fs.mkdirSync(path.join(root, 'dist'));
   fs.writeFileSync(path.join(root, 'dist/index.html'), '<p>Fixture</p>');
-  const run = require('node:child_process').spawnSync(process.execPath, [path.join(__dirname, '../run.cjs'), 'release'], {
+  const run = spawnSync(process.execPath, [path.join(__dirname, '../run.cjs'), 'release'], {
     cwd: root, encoding: 'utf8',
   });
   assert.equal(run.status, 1);

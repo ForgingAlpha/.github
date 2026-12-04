@@ -101,8 +101,9 @@ async function invoke(kind, args) {
     let baseURL;
     const env = { ...process.env, SITE_BROWSER_MODE: mode, SITE_BROWSER_AXE_HELPER: path.join(__dirname, 'accessibility.cjs') };
     if (kind === 'install') {
-      const browsers = mode === 'release' ? ['chromium', 'firefox', 'webkit'] : ['chromium'];
-      command = ['install', ...browsers];
+      command = mode === 'release'
+        ? ['install', '--with-deps', 'chromium', 'firefox', 'webkit']
+        : ['install', 'chromium'];
     } else {
       lockedTool(root, '@axe-core/playwright');
       ({ baseURL } = siteSettings(root));
