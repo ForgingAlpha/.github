@@ -217,11 +217,11 @@ class Schema5SiteFirstPromotion(SitePromotionFixture):
         self.write_manifest()
         self.dev = self.f.commit()
         self.enroll()
-        # A positive fixture substitutes Git object IDs only. Identity and route
-        # selection still use the actual protected catalog and provider event.
+        # Substitute the fixture's legacy main. Identity and route selection
+        # still use the actual protected catalog and provider event.
         pins = legacy.route.SCHEMA5_SITE_TRANSITIONS
         self.assertEqual(set(pins), set(self.SITES))
-        self.enterContext(patch.dict(pins, {site: (self.main, self.dev) for site in self.SITES}))
+        self.enterContext(patch.dict(pins, {site: self.main for site in self.SITES}))
 
     def promotion(self, base, head):
         self.f.git("update-ref", "refs/remotes/origin/dev", head)
@@ -250,30 +250,47 @@ class Schema5SiteFirstPromotion(SitePromotionFixture):
         self.set_site(*self.SITES[0])
         other_main = self.f.git("commit-tree", self.main + "^{tree}", "-p", self.main, "-m", "same tree")
         self.promotion(other_main, self.enrolled)
-        with self.assertRaisesRegex(ValueError, "inspected legacy main"):
+        with self.assertRaisesRegex(ValueError, "^first site release requires the inspected legacy main "
+                                                "and the current protected dev head$"):
             self.f.check()
 
-    def test_release_requires_reviewed_readme_and_mirrored_manifest(self):
+    def test_dev_readme_and_manifest_can_advance_before_enrollment(self):
+        self.prepare_history()
+        self.f.git("checkout", "--detach", self.dev)
+        self.f.write("README.md", README.replace(b"original observations", b"field observations"))
+        self.manifest = json.loads((self.f.repo / MANIFEST).read_bytes())
+        self.manifest["details"].reverse()
+        self.write_manifest()
+        updated_dev = self.f.commit()
+        self.enroll()
+        adopted = self.pr("dev", updated_dev, "task", self.enrolled)
+        self.assertTrue(self.f.check())
+        self.push("dev", updated_dev, adopted)
+        self.assertTrue(self.f.check())
+        self.promotion(self.main, adopted)
+        self.assertTrue(self.f.check())
+
+    def test_release_requires_mirrored_manifest(self):
         self.prepare_history()
         del self.manifest["source_metadata"][TRIO[1]][KEY]["main"]
-        for path, data, message in [("README.md", README.replace(b"original observations", b"new observations"),
-                                     "requires the reviewed dev README"),
-                                    (MANIFEST, (json.dumps(self.manifest, indent=2) + "\n").encode(),
-                                     "Requirements must mirror")]:
-            with self.subTest(path=path):
-                self.f.git("checkout", "--detach", self.enrolled)
-                self.f.write(path, data)
-                self.promotion(self.main, self.f.commit())
-                with self.assertRaisesRegex(ValueError, message):
-                    self.f.check()
+        self.write_manifest()
+        self.promotion(self.main, self.f.commit())
+        with self.assertRaisesRegex(ValueError, "^root Requirements must mirror the protected four-section scopes$"):
+            self.f.check()
 
-    def test_identical_tree_cannot_replace_reviewed_history(self):
+    def test_enrollment_requires_inspected_legacy_main(self):
         self.prepare_history()
-        parallel = self.f.git("commit-tree", self.dev + "^{tree}", "-p", self.main, "-m", "parallel")
-        pins = legacy.route.SCHEMA5_SITE_TRANSITIONS
-        with patch.dict(pins, {self.SITES[0]: (self.main, parallel)}):
-            self.promotion(self.main, self.enrolled)
-            with self.assertRaisesRegex(ValueError, "Git evidence unavailable"):
+        other_main = self.f.git("commit-tree", self.main + "^{tree}", "-p", self.main, "-m", "same tree")
+        self.f.git("update-ref", "refs/remotes/origin/main", other_main)
+        self.pr("dev", self.dev, "task", self.enrolled)
+        with self.assertRaisesRegex(ValueError, "^first site transition requires the inspected legacy main$"):
+            self.f.check()
+
+    def test_release_refuses_site_reassigned_to_staged_route(self):
+        self.prepare_history()
+        self.promotion(self.main, self.enrolled)
+        with patch.object(legacy.route.checking_baseline().merge_flow(), "assigned_route", return_value="staged"):
+            with self.assertRaisesRegex(ValueError, "^first site promotion requires the assigned direct release route$"):
                 self.f.check()
 
     def test_changed_legacy_identity_refuses(self):
@@ -285,7 +302,8 @@ class Schema5SiteFirstPromotion(SitePromotionFixture):
     def test_provisional_legacy_definition_refuses(self):
         self.prepare_history(architecture_status="provisional")
         self.promotion(self.main, self.enrolled)
-        with self.assertRaisesRegex(ValueError, "approved"):
+        with self.assertRaisesRegex(ValueError, "^first site transition must preserve approved legacy "
+                                                "governing metadata: architecture$"):
             self.f.check()
 
     def test_wrong_legacy_parent_digest_refuses(self):

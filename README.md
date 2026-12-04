@@ -211,21 +211,20 @@ identical to that head. The checker SHALL verify the complete governing inventor
 approved metadata and source bindings. Later main changes use main's adopted
 selection. Existing branch admission and human approvals apply throughout.
 
-Two further direct-release sites may enroll and promote their inspected schema-5
-definitions under the same two-PR procedure. Each row binds one exact transition.
+Two further direct-release sites may enroll and promote the approved schema-5
+definitions on protected `dev` under the same two-PR procedure.
 
-| Repository | Repository ID | Legacy protected `main` | Reviewed protected `dev` definitions |
-| --- | --- | --- | --- |
-| `ForgingAlpha/alphaapps-site` | `1151008489` | `720e695848b6fee55fedb55e0b59601fc5753b7f` | `699850963a735cf3331ed58d8bb9343da96e1da4` |
-| `ForgingAlpha/turnkeyleads-site` | `960093720` | `bea943b7db560662cf4ef1ac8fd3bfc90e37864c` | `1b054005f1a1da67ae6e2adc16ebcd057ad08609` |
+| Repository | Repository ID | Legacy protected `main` |
+| --- | --- | --- |
+| `ForgingAlpha/alphaapps-site` | `1151008489` | `720e695848b6fee55fedb55e0b59601fc5753b7f` |
+| `ForgingAlpha/turnkeyleads-site` | `960093720` | `bea943b7db560662cf4ef1ac8fd3bfc90e37864c` |
 
 At enrollment and first release the checker SHALL read the approved legacy
 Intent, Requirements and Architecture from the listed `main`, validate their
 authored upstream bindings and verify that each successor preserves its legacy
-metadata. The protected `dev` history SHALL include the listed `dev` revision.
-Its root README and source manifest at that revision identify the approved
-successors, including intervening governing amendments. The candidate SHALL
-preserve those bytes except for the two root `main` selections. The existing
+metadata. Enrollment SHALL add only the two root `main` selections to the
+manifest on the current protected `dev` base. First release SHALL validate the
+schema-5 README and its bindings at the current protected `dev` head. The existing
 inventory, ancestry, checked-tree, route and approval requirements apply.
 
 For a first documentation-only promotion enrolled under REQ-026, the central

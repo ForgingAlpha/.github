@@ -26,12 +26,10 @@ BRANCHES = {"main", "dev"}
 # The existing direct release route and the inspected, pre-governance main commit.
 ANALYZING_ALPHA_SITE = ("ForgingAlpha/analyzingalpha-site", 1151414035)
 LEGACY_SITE_MAIN = "9f61df0595236264e5c515381a73d57625d54585"
-# Paired REQ-002 approval subjects: legacy main and inspected schema-5 dev.
+# REQ-002 binds each schema-5 site's identity to its exact legacy main.
 SCHEMA5_SITE_TRANSITIONS = {
-    ("ForgingAlpha/alphaapps-site", 1151008489): (
-        "720e695848b6fee55fedb55e0b59601fc5753b7f", "699850963a735cf3331ed58d8bb9343da96e1da4"),
-    ("ForgingAlpha/turnkeyleads-site", 960093720): (
-        "bea943b7db560662cf4ef1ac8fd3bfc90e37864c", "1b054005f1a1da67ae6e2adc16ebcd057ad08609"),
+    ("ForgingAlpha/alphaapps-site", 1151008489): "720e695848b6fee55fedb55e0b59601fc5753b7f",
+    ("ForgingAlpha/turnkeyleads-site", 960093720): "bea943b7db560662cf4ef1ac8fd3bfc90e37864c",
 }
 
 
@@ -567,8 +565,8 @@ def check_main_scope_additions(prior, candidate):
 def check_site_transition(root, policy, env, event, subject, protected, pending):
     """Validate the site's isolated dev enrollment or its one-time first release."""
     identity = (subject.repository, subject.repository_id)
-    transition = SCHEMA5_SITE_TRANSITIONS.get(identity)
-    if identity != ANALYZING_ALPHA_SITE and transition is None:
+    schema5_main = SCHEMA5_SITE_TRANSITIONS.get(identity)
+    if identity != ANALYZING_ALPHA_SITE and schema5_main is None:
         return False
     dev = {"dev": ["."]}
     both = {**dev, "main": ["."]}
@@ -596,8 +594,8 @@ def check_site_transition(root, policy, env, event, subject, protected, pending)
                 "dev enrollment push must be the exact reviewed source tree merged onto its prior dev")
 
     four = four_reader()
-    legacy_main, reviewed_dev = transition if transition else (LEGACY_SITE_MAIN, None)
-    version = 5 if transition else 3
+    legacy_main = schema5_main or LEGACY_SITE_MAIN
+    version = 5 if schema5_main else 3
     if enrolling:
         require(changed_paths(root, subject.base, subject.head) == {four.MANIFEST},
                 "site enrollment must change only the root source manifest")
@@ -611,15 +609,11 @@ def check_site_transition(root, policy, env, event, subject, protected, pending)
         git(root, "merge-base", "--is-ancestor", subject.base, subject.head)
     # HEAD (including a PR test merge) and the source have the same complete tree.
     snapshot = check_site_snapshot(root, subject.head, policy, both, schema_version=version)
-    if reviewed_dev:
+    if schema5_main:
         require(checking_baseline().merge_flow().assigned_route(subject.repository_id) == "direct",
                 "first site promotion requires the assigned direct release route")
         require(git(root, "rev-parse", "refs/remotes/origin/main").decode().strip() == legacy_main,
                 "first site transition requires the inspected legacy main")
-        git(root, "merge-base", "--is-ancestor", reviewed_dev, subject.base if enrolling else subject.head)
-        require(blob(root, subject.head, "README.md") == blob(root, reviewed_dev, "README.md"),
-                "first site transition requires the reviewed dev README")
-        check_main_scope_additions(blob(root, reviewed_dev, four.MANIFEST), blob(root, subject.head, four.MANIFEST))
         for kind, (_, values, _) in documents(root, legacy_main, policy, readme=False).items():
             successor = snapshot.metadata["README.md#" + kind]
             require(values.get("status") == "approved"
