@@ -10,7 +10,7 @@
     {
       "id": "README.md#requirements",
       "path": "README.md#requirements",
-      "sha256": "b481045d92aab323eb52eba2a53512a323ba76a4b14feb1f8ebd19dbc52228b7",
+      "sha256": "3b82788b4b12e186e95a5d494c1c00f180568f10745623e6f86a0f447c186520",
       "upstream": [
         {
           "path": "README.md#intent",
@@ -29,7 +29,7 @@
         },
         {
           "path": "README.md#requirements",
-          "sha256": "b481045d92aab323eb52eba2a53512a323ba76a4b14feb1f8ebd19dbc52228b7"
+          "sha256": "3b82788b4b12e186e95a5d494c1c00f180568f10745623e6f86a0f447c186520"
         }
       ]
     }

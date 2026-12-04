@@ -14,26 +14,20 @@ sys.path.insert(0, str(SCRIPTS.parent / "tests"))
 import test_standalone_readme_intent as legacy
 
 
-class SiteFirstPromotion(unittest.TestCase):
+class SitePromotionFixture(unittest.TestCase):
     def setUp(self):
         self.f = legacy.StandaloneIntentTest()
         self.f.setUp()
         self.addCleanup(self.f.tearDown)
-        self.site = {"id": 1151414035, "full_name": "ForgingAlpha/analyzingalpha-site",
-                     "html_url": "https://github.com/ForgingAlpha/analyzingalpha-site"}
-        self.f.env.update(GITHUB_REPOSITORY=self.site["full_name"], GITHUB_REPOSITORY_ID=str(self.site["id"]))
-        self.f.git("remote", "set-url", "origin", self.site["html_url"])
         self.f.git("rm", "-r", "docs")
         self.f.write("README.md", b"# Legacy site\n")
-        self.main = self.f.commit()
-        self.f.write("README.md", README)
-        self.f.write("docs/release-notes.md", b"# Release notes\n\nProject news.\n")
-        for path, data in details().items():
-            self.f.write(path, data)
-        _, manifest = documents("dev")
-        self.manifest = json.loads(json.dumps(manifest))
-        self.write_manifest()
-        self.dev = self.f.commit()
+
+    def set_site(self, name, identity):
+        self.site = {"id": identity, "full_name": name, "html_url": "https://github.com/" + name}
+        self.f.env.update(GITHUB_REPOSITORY=name, GITHUB_REPOSITORY_ID=str(identity))
+        self.f.git("remote", "set-url", "origin", self.site["html_url"])
+
+    def enroll(self):
         for selection in [self.manifest[KEY], self.manifest["source_metadata"][TRIO[1]][KEY]]:
             selection["main"] = ["."]
         self.write_manifest()
@@ -72,6 +66,22 @@ class SiteFirstPromotion(unittest.TestCase):
         self.f.env.update(GITHUB_EVENT_NAME="push", GITHUB_REF=ref, GITHUB_SHA=after)
         self.f.save_event()
 
+
+class SiteFirstPromotion(SitePromotionFixture):
+    def setUp(self):
+        super().setUp()
+        self.set_site("ForgingAlpha/analyzingalpha-site", 1151414035)
+        self.main = self.f.commit()
+        self.f.write("README.md", README)
+        self.f.write("docs/release-notes.md", b"# Release notes\n\nProject news.\n")
+        for path, data in details().items():
+            self.f.write(path, data)
+        _, manifest = documents("dev")
+        self.manifest = json.loads(json.dumps(manifest))
+        self.write_manifest()
+        self.dev = self.f.commit()
+        self.enroll()
+
     def test_enrollment_pr_push_and_later_ordinary_main(self):
         adopted = self.pr("dev", self.dev, "task", self.enrolled)
         self.cli(True, "dev enrollment passed")
@@ -96,6 +106,11 @@ class SiteFirstPromotion(unittest.TestCase):
         self.f.write("product.js", b"// product\n")
         self.pr("dev", self.dev, "task", self.f.commit())
         self.cli(False, "only the root source manifest")
+
+    def test_schema3_is_refused_for_schema5_site(self):
+        self.set_site("ForgingAlpha/alphaapps-site", 1151008489)
+        self.pr("dev", self.dev, "task", self.enrolled)
+        self.cli(False, "requires the reviewed manifest schema")
 
     def test_enrollment_uses_site_identity_same_repo_and_trusted_action(self):
         self.pr("dev", self.dev, "task", self.enrolled)
@@ -167,3 +182,114 @@ class SiteFirstPromotion(unittest.TestCase):
             self.pr("main", self.main, "dev", head)
             with self.assertRaisesRegex(ValueError, "requires approved"):
                 self.f.check()
+
+
+class Schema5SiteFirstPromotion(SitePromotionFixture):
+    SITES = (("ForgingAlpha/alphaapps-site", 1151008489), ("ForgingAlpha/turnkeyleads-site", 960093720))
+
+    def prepare_history(self, *, architecture_status="approved", architecture_id="urn:example:architecture",
+                        wrong_digest=False):
+        self.set_site(*self.SITES[0])
+        intent = b"---\nstatus: approved\nid: urn:example:intent\n---\n# Intent\n\nRecord observations.\n"
+        digest_field = f"intent_sha256: {'0' * 64}\n" if wrong_digest else ""
+        requirements = ("---\nstatus: approved\nid: urn:example:requirements\nintent: urn:example:intent\n"
+                        f"{digest_field}---\n# Requirements\n\nPreserve original values.\n").encode()
+        architecture = (f"---\nstatus: {architecture_status}\nid: {architecture_id}\n"
+                        "requirements: urn:example:requirements\n"
+                        "---\n# Architecture\n\nThe recorder owns history.\n").encode()
+        self.f.write("docs/intent.md", intent)
+        self.f.write("docs/requirements.md", requirements)
+        self.f.write("docs/architecture.md", architecture)
+        self.main = self.f.commit()
+        self.f.git("update-ref", "refs/remotes/origin/main", self.main)
+        self.f.git("rm", "-r", "docs")
+        self.f.write("README.md", README)
+        for path, data in details().items():
+            self.f.write(path, data)
+        meta, manifest = documents("dev")
+        del meta[TRIO[1]]["readme_intent_scopes"]
+        self.manifest = {
+            "schema_version": 5, KEY: {"dev": ["."]}, "source_metadata": meta,
+            "details": [{"id": row["id"], "path": row["path"], "sha256": row["sha256"],
+                         "owners": [edge["path"] for edge in row["upstream"]]}
+                        for row in manifest["sources"] if row["path"] not in TRIO],
+        }
+        self.write_manifest()
+        self.dev = self.f.commit()
+        self.enroll()
+        # A positive fixture substitutes Git object IDs only. Identity and route
+        # selection still use the actual protected catalog and provider event.
+        pins = legacy.route.SCHEMA5_SITE_TRANSITIONS
+        self.assertEqual(set(pins), set(self.SITES))
+        self.enterContext(patch.dict(pins, {site: (self.main, self.dev) for site in self.SITES}))
+
+    def promotion(self, base, head):
+        self.f.git("update-ref", "refs/remotes/origin/dev", head)
+        self.pr("main", base, "dev", head)
+
+    def test_enrollment_push_and_promotion_for_both_sites(self):
+        self.prepare_history()
+        for site in self.SITES:
+            with self.subTest(site=site):
+                self.set_site(*site)
+                adopted = self.pr("dev", self.dev, "task", self.enrolled)
+                self.assertTrue(self.f.check())
+                self.push("dev", self.dev, adopted)
+                self.assertTrue(self.f.check())
+                self.promotion(self.main, adopted)
+                self.assertTrue(self.f.check())
+
+    def test_swapped_id_unlisted_site_and_changed_main_refuse(self):
+        self.prepare_history()
+        for site in [(self.SITES[0][0], self.SITES[1][1]), ("ForgingAlpha/unlisted", 1420939261)]:
+            with self.subTest(site=site):
+                self.set_site(*site)
+                self.promotion(self.main, self.enrolled)
+                with self.assertRaisesRegex(ValueError, "cannot enroll its own conversion"):
+                    self.f.check()
+        self.set_site(*self.SITES[0])
+        other_main = self.f.git("commit-tree", self.main + "^{tree}", "-p", self.main, "-m", "same tree")
+        self.promotion(other_main, self.enrolled)
+        with self.assertRaisesRegex(ValueError, "inspected legacy main"):
+            self.f.check()
+
+    def test_release_requires_reviewed_readme_and_mirrored_manifest(self):
+        self.prepare_history()
+        del self.manifest["source_metadata"][TRIO[1]][KEY]["main"]
+        for path, data, message in [("README.md", README.replace(b"original observations", b"new observations"),
+                                     "requires the reviewed dev README"),
+                                    (MANIFEST, (json.dumps(self.manifest, indent=2) + "\n").encode(),
+                                     "Requirements must mirror")]:
+            with self.subTest(path=path):
+                self.f.git("checkout", "--detach", self.enrolled)
+                self.f.write(path, data)
+                self.promotion(self.main, self.f.commit())
+                with self.assertRaisesRegex(ValueError, message):
+                    self.f.check()
+
+    def test_identical_tree_cannot_replace_reviewed_history(self):
+        self.prepare_history()
+        parallel = self.f.git("commit-tree", self.dev + "^{tree}", "-p", self.main, "-m", "parallel")
+        pins = legacy.route.SCHEMA5_SITE_TRANSITIONS
+        with patch.dict(pins, {self.SITES[0]: (self.main, parallel)}):
+            self.promotion(self.main, self.enrolled)
+            with self.assertRaisesRegex(ValueError, "Git evidence unavailable"):
+                self.f.check()
+
+    def test_changed_legacy_identity_refuses(self):
+        self.prepare_history(architecture_id="urn:other:architecture")
+        self.promotion(self.main, self.enrolled)
+        with self.assertRaisesRegex(ValueError, "preserve approved legacy governing metadata: architecture"):
+            self.f.check()
+
+    def test_provisional_legacy_definition_refuses(self):
+        self.prepare_history(architecture_status="provisional")
+        self.promotion(self.main, self.enrolled)
+        with self.assertRaisesRegex(ValueError, "approved"):
+            self.f.check()
+
+    def test_wrong_legacy_parent_digest_refuses(self):
+        self.prepare_history(wrong_digest=True)
+        self.promotion(self.main, self.enrolled)
+        with self.assertRaisesRegex(ValueError, "upstream governing digest"):
+            self.f.check()
