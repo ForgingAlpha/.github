@@ -25,6 +25,9 @@ node "$SHARED_CHECKOUT/actions/ci-site-browser/run.cjs" pr
 `SHARED_CHECKOUT` is the verified checkout of the shared CI revision. Use
 `release` in both commands for the release matrix. The composite action takes
 the same required `mode` and an optional `working-directory` (default `.`).
+On non-apt Linux hosts such as Arch or Omarchy, either run PR mode locally or
+install the browser libraries with your system package manager and replace `install.cjs release` with
+`./node_modules/.bin/playwright install chromium firefox webkit`.
 
 Commit a `site-browser.json` file:
 
