@@ -26,6 +26,11 @@ BRANCHES = {"main", "dev"}
 # The existing direct release route and the inspected, pre-governance main commit.
 ANALYZING_ALPHA_SITE = ("ForgingAlpha/analyzingalpha-site", 1151414035)
 LEGACY_SITE_MAIN = "9f61df0595236264e5c515381a73d57625d54585"
+# REQ-002 binds each schema-5 site's identity to its exact legacy main.
+SCHEMA5_SITE_TRANSITIONS = {
+    ("ForgingAlpha/alphaapps-site", 1151008489): "720e695848b6fee55fedb55e0b59601fc5753b7f",
+    ("ForgingAlpha/turnkeyleads-site", 960093720): "bea943b7db560662cf4ef1ac8fd3bfc90e37864c",
+}
 
 
 def require(condition, message):
@@ -528,9 +533,10 @@ def check_preparation_manifest(root, subject, policy, pending):
     require_document_change(root, subject, manifests={four.MANIFEST.encode()})
 
 
-def check_site_snapshot(root, revision, policy, enrollment):
+def check_site_snapshot(root, revision, policy, enrollment, *, schema_version=3):
     four = four_reader()
-    current = four.snapshot(policy, lambda path: blob(root, revision, path), "")
+    current = four.snapshot(policy, lambda path: blob(root, revision, path), "", product=schema_version == 5)
+    require(current.version == schema_version, "first site promotion requires the reviewed manifest schema")
     require(current.metadata[four.TRIO[1]].get(four.ENROLLMENT) == enrollment,
             "root Requirements must mirror the protected four-section scopes")
     require(all(values.get("status") == "approved" for values in current.metadata.values()),
@@ -546,11 +552,21 @@ def check_site_snapshot(root, revision, policy, enrollment):
     for path in ("docs/intent.md", "docs/requirements.md", "docs/architecture.md"):
         require(blob(root, revision, path, optional=True) is None,
                 "first site promotion requires completed README-only definitions")
+    return current
+
+
+def check_main_scope_additions(prior, candidate):
+    # Removing exactly the two new main members must reproduce the original bytes.
+    original, count = re.subn(rb'("dev"\s*:\s*\[\s*"\."\s*\]),\s*"main"\s*:\s*\[\s*"\."\s*\]',
+                              rb'\1', candidate)
+    require(count == 2 and original == prior, "site enrollment may only append the two identical main scopes")
 
 
 def check_site_transition(root, policy, env, event, subject, protected, pending):
     """Validate the site's isolated dev enrollment or its one-time first release."""
-    if (subject.repository, subject.repository_id) != ANALYZING_ALPHA_SITE:
+    identity = (subject.repository, subject.repository_id)
+    schema5_main = SCHEMA5_SITE_TRANSITIONS.get(identity)
+    if identity != ANALYZING_ALPHA_SITE and schema5_main is None:
         return False
     dev = {"dev": ["."]}
     both = {**dev, "main": ["."]}
@@ -577,23 +593,32 @@ def check_site_transition(root, policy, env, event, subject, protected, pending)
                 and git(root, "rev-parse", parents[1] + "^{tree}") == git(root, "rev-parse", checked + "^{tree}"),
                 "dev enrollment push must be the exact reviewed source tree merged onto its prior dev")
 
+    four = four_reader()
+    legacy_main = schema5_main or LEGACY_SITE_MAIN
+    version = 5 if schema5_main else 3
     if enrolling:
-        four = four_reader()
         require(changed_paths(root, subject.base, subject.head) == {four.MANIFEST},
                 "site enrollment must change only the root source manifest")
         prior, candidate = (blob(root, revision, four.MANIFEST) for revision in (subject.base, subject.head))
-        # Removing exactly the two new main members must reproduce the original bytes.
-        original, count = re.subn(rb'("dev"\s*:\s*\[\s*"\."\s*\]),\s*"main"\s*:\s*\[\s*"\."\s*\]',
-                                  rb'\1', candidate)
-        require(count == 2 and original == prior, "site enrollment may only append the two identical main scopes")
-        check_site_snapshot(root, subject.base, policy, dev)
+        check_main_scope_additions(prior, candidate)
+        check_site_snapshot(root, subject.base, policy, dev, schema_version=version)
     else:
-        require(subject.base == LEGACY_SITE_MAIN and event["pull_request"]["head"]["ref"] == "dev"
+        require(subject.base == legacy_main and event["pull_request"]["head"]["ref"] == "dev"
                 and git(root, "rev-parse", "refs/remotes/origin/dev").decode().strip() == subject.head,
                 "first site release requires the inspected legacy main and the current protected dev head")
         git(root, "merge-base", "--is-ancestor", subject.base, subject.head)
     # HEAD (including a PR test merge) and the source have the same complete tree.
-    check_site_snapshot(root, subject.head, policy, both)
+    snapshot = check_site_snapshot(root, subject.head, policy, both, schema_version=version)
+    if schema5_main:
+        require(checking_baseline().merge_flow().assigned_route(subject.repository_id) == "direct",
+                "first site promotion requires the assigned direct release route")
+        require(git(root, "rev-parse", "refs/remotes/origin/main").decode().strip() == legacy_main,
+                "first site transition requires the inspected legacy main")
+        for kind, (_, values, _) in documents(root, legacy_main, policy, readme=False).items():
+            successor = snapshot.metadata["README.md#" + kind]
+            require(values.get("status") == "approved"
+                    and all(key in successor and four.same_metadata(successor[key], value) for key, value in values.items()),
+                    "first site transition must preserve approved legacy governing metadata: " + kind)
     print("Protected-base four-section README " + ("dev enrollment" if enrolling else "first site promotion") + " passed")
     return True
 
