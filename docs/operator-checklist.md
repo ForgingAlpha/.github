@@ -347,30 +347,45 @@ update, deletion and non-fast-forward requirements throughout.
 
 ### Retiring a documentation bootstrap branch in favor of a product producer
 
-1. Before narrowing or retiring a consumer branch's bootstrap enrollment, the
-   protection operator confirms that the product producer is already enrolled
-   for that branch and traces what triggers it. Record the effective branch
-   rules, the repositories and branches each ruleset targets, and its bypass actors.
+1. Before changing protection, the protection operator records every rule in force on the branch,
+   including review, code scanning where required, status checks, updates,
+   deletion and non-fast-forward updates. List the organization's rulesets in every
+   enforcement state (active, evaluate, disabled). Record each ruleset's
+   repository and branch targets and bypass actors. Confirm the product producer
+   is enrolled for the branch and trace its triggers. If the effective branch
+   rules do not show which rule dispatches the product workflow, identify that
+   rule from the full list.
+   Reconcile or retire any evaluate-mode or duplicate trigger so exactly one
+   active required workflow produces `CI` after the handover.
 2. Keep a required workflow on the branch throughout the handover. If the
    bootstrap ruleset targets only this consumer branch, replace its required
    workflow with the product workflow in one save. Keep strict `CI` bound to
    the same integration.
 
    If the ruleset has other targets or a single save is impossible, hold merges
-   to the branch. Add the branch to the product producer's ruleset first, then
-   immediately remove only that consumer from the bootstrap ruleset. Requiring
-   both workflows during this brief overlap fails closed. Never reverse the order.
-3. Read back the effective branch rules. Confirm that the product workflow is
-   the only required workflow and that strict `CI` still requires the expected
-   integration. Verify that review approval and code scanning are still required
-   and that the update, deletion and non-fast-forward rules remain in force.
-   Read back both rulesets. Confirm enforcement is active, bypass actors are
-   unchanged, and the only change to either ruleset's target repository scope
-   is the intended consumer removal if two saves were needed.
+   to the branch. If the product producer's ruleset targets only this consumer,
+   add the branch there. Otherwise, use a consumer-scoped product ruleset.
+   If the bootstrap ruleset also covers other branches of this consumer, split it
+   first so those branches keep their own bootstrap rule. Once the product
+   workflow is required, immediately remove the consumer from the bootstrap
+   ruleset scoped to the retired branch alone.
+   Requiring both workflows during this brief overlap fails closed.
+3. Read back the effective rules for every branch of this consumer. Confirm
+   each other branch previously covered by the bootstrap still requires it. On
+   the handed-over branch, confirm the product workflow is the only required
+   workflow and strict `CI` still requires the expected integration.
+   Verify every rule recorded in step 1 remains in force (code scanning applies
+   only where it was required before). Read back both rulesets and verify active
+   enforcement, the intended repository and branch targets for each, and unchanged
+   bypass actors. Confirm the product ruleset grants no bypass actors beyond
+   those already authorized for the branch.
 4. Observe a fresh pull request run targeting the branch. Trigger it with a new
    head commit or by closing and reopening the pull request. A job re-run reuses
-   the original workflow SHA. Confirm the product producer ran and the bootstrap
-   did not.
+   the original workflow SHA. Confirm the product workflow ran exactly once as
+   the required workflow at its protected source ref and produced the single
+   `CI` check. Verify the bootstrap did not run and no other producer reported
+   `CI`. On any mismatch in the readback or the run, restore the rules recorded
+   in step 1 and do not merge.
 5. Only after the ruleset readback and fresh run confirm the handover may the
    enrollment change retiring the bootstrap entry merge.
 
