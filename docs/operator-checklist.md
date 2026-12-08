@@ -345,6 +345,43 @@ operator path; an agent must not borrow a human browser session or credential to
 perform reserved protection writes. Preserve the existing status, scanning, review,
 update, deletion and non-fast-forward requirements throughout.
 
+### Laya main protection handover
+
+Before the handover, `Laya private Astro CI` (ruleset `28295998`) selects only
+`refs/heads/dev`. On Laya `main`, `central-ci-enrolled-profiles` (ruleset
+`25893764`) supplies the only `workflows` rule, requiring
+`.github/workflows/org-baseline.yml`, and requires `CI` from integration
+`15368`. Both rules have `do_not_enforce_on_create` set to `false`.
+The active rules do not explain why Private Astro CI ran on
+[Laya release PR #17](https://github.com/ForgingAlpha/layaslearninglab-site/pull/17).
+
+1. The protection operator traces what triggered Private Astro CI on that PR,
+   confirms no duplicate or evaluate-mode rule remains, and checks which
+   repositories and branches `25893764` targets.
+2. If the operator confirms `25893764` targets only Laya `main`, replace its
+   `.github/workflows/org-baseline.yml` entry with `.github/workflows/astro.yml`
+   from the private shared CI repository (repository ID `1474801574`, ref
+   `refs/heads/main`) in one save. Keep its strict `CI` rule bound to
+   integration `15368` unchanged.
+
+   Use two saves only if `25893764` also targets other repositories and the
+   single-save swap is impossible. Hold merges to Laya `main`. Add
+   `refs/heads/main` to `28295998`, retaining `refs/heads/dev`, then immediately
+   remove only Laya from `25893764`. Both producers are briefly required on the
+   frozen branch, so the overlap fails closed. Never reverse these edits.
+   Removing Laya first would leave `main` without a required workflow and with
+   only the unbound `CI` check from ruleset `14931745`.
+3. Read back `/rules/branches/main` for Laya. Confirm that `workflows` requires
+   only `.github/workflows/astro.yml` from repository ID `1474801574` at
+   `refs/heads/main`, that strict `CI` is required from integration `15368`,
+   and that approval from team `20299307` and code scanning are still required.
+   Retrigger Laya PR #17 with a fresh commit or a pull request `synchronize`
+   event. A job re-run reuses the original workflow SHA.
+4. Only after that readback confirms every protection may the PR retiring the
+   Laya `main` bootstrap enrollment merge into protected `.github/main`.
+
+### Documentation bootstrap qualification
+
 1. Verify the exact current protected `.github/main` source and pre-merge check/
    review evidence. For the one authorized selector transition, capture and compare
    the complete current rule against expected-old state. Replace only its shared
@@ -355,14 +392,6 @@ update, deletion and non-fast-forward requirements throughout.
    Future protected main merges do not require selector repins or source activation.
 2. Select only repositories and branches covered by both the approved source
    enrollment and the operator task’s authorized target scope.
-   The catalog selects documentation bootstrap on `dev` only for
-   `ForgingAlpha/layaslearninglab-site` (repository ID `1420939261`).
-   Verify Private Astro CI in `ForgingAlpha/ci` supplies the required `CI` on
-   Laya `dev` and `main`. Before merging the dev-only catalog, remove the
-   `.github/workflows/org-baseline.yml` requirement for Laya `main` from
-   `central-ci-enrolled-profiles` and verify the effective protections on `main`.
-   If the workflow is still required there when the catalog takes effect,
-   Organization Baseline refuses with `unknown or changed consumer identity/profile/base branch`.
    Before adopting a new documentation enrollment, retain existing enforcement and run a separately
    authorized, nonenforcing evaluation pinned to the exact checker and catalog
    commit. A workflow already following shared `main` uses the new enrollment at
