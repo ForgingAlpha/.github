@@ -2067,16 +2067,17 @@ The organization-required entrypoint is
 [org-baseline.yml](.github/workflows/org-baseline.yml). Its trusted
 [enrollment](actions/ci-org-baseline/enrollment.json) selects the documentation
 bootstrap for `ForgingAlpha/layaslearninglab-site` (repository ID `1420939261`)
-on `dev` and `main`. It checks the complete document tree and requires the
+on `dev` only. It checks the complete document tree and requires the
 qualified review team. An application file causes the bootstrap check to fail.
-The site's Astro runtime assignment remains available for its application enrollment.
+Private Astro CI in `ForgingAlpha/ci` produces Laya's required `CI` on `dev` and `main`.
+Before this enrollment change merges, the protection operator must remove the
+`org-baseline.yml` requirement for Laya `main` from `central-ci-enrolled-profiles`.
+If the ruleset still invokes Organization Baseline on Laya `main` with this catalog,
+admission refuses with `unknown or changed consumer identity/profile/base branch`.
 
 Qualify the exact combined checker and enrollment in a nonenforcing evaluation
-before merging the enrollment into shared `main`. A workflow already following
-shared `main` uses the enrolled source as soon as it merges. Keep the first
-promotion on hold until the protected `dev` README and target-`main` checks are
-qualified. Before admitting the website implementation, restore the full Astro
-product checks against the adopted README release instructions. Each transition
+before merging a new enrollment into shared `main`. A workflow already following
+shared `main` uses the enrolled source as soon as it merges. Each transition
 needs verified results on the affected branch and the existing human review.
 The defining `.github` repository is outside this consumer pilot. Its baseline
 workflow excludes source-repository jobs, whose names remain distinct from `CI`

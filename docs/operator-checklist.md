@@ -355,12 +355,18 @@ update, deletion and non-fast-forward requirements throughout.
    Future protected main merges do not require selector repins or source activation.
 2. Select only repositories and branches covered by both the approved source
    enrollment and the operator task’s authorized target scope.
-   The catalog selects documentation on `dev` and `main` for
-   `ForgingAlpha/layaslearninglab-site` (repository ID `1420939261`). Before
-   adopting this enrollment, retain existing enforcement and run a separately
+   The catalog selects documentation bootstrap on `dev` only for
+   `ForgingAlpha/layaslearninglab-site` (repository ID `1420939261`).
+   Verify Private Astro CI in `ForgingAlpha/ci` supplies the required `CI` on
+   Laya `dev` and `main`. Before merging the dev-only catalog, remove the
+   `.github/workflows/org-baseline.yml` requirement for Laya `main` from
+   `central-ci-enrolled-profiles` and verify the effective protections on `main`.
+   If the workflow is still required there when the catalog takes effect,
+   Organization Baseline refuses with `unknown or changed consumer identity/profile/base branch`.
+   Before adopting a new documentation enrollment, retain existing enforcement and run a separately
    authorized, nonenforcing evaluation pinned to the exact checker and catalog
    commit. A workflow already following shared `main` uses the new enrollment at
-   the protected merge. For the first documentation-only promotion, verify the
+   the protected merge. For a first documentation-only promotion, verify the
    site's exact converted `dev`, empty sole-root `main`, approved dual-branch
    README scopes and direct route. Verify the reviewed enrollment on protected
    shared `main` before relying on it. Qualify the effective team review on target `main`,

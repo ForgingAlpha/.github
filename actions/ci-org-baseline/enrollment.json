@@ -5,8 +5,7 @@
       "repository": "ForgingAlpha/layaslearninglab-site",
       "repository_id": 1420939261,
       "branches": [
-        "dev",
-        "main"
+        "dev"
       ],
       "profile": "documentation-bootstrap",
       "producer": "bootstrap",
