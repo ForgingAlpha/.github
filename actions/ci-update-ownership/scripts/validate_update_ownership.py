@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""Validate Renovate ownership and the Dependabot inventory required by legacy presets."""
+"""Require zero-limit Dependabot inventory for renovate-config and renovate-weekly.
+
+Repositories using renovate-dev must omit the Dependabot config.
+"""
 
 from __future__ import annotations
 
@@ -409,7 +412,7 @@ def main() -> int:
         print("✗ Update ownership validation failed", file=sys.stderr)
         print(f"  WHAT: {error}", file=sys.stderr)
         print("  WHY: dependency update ownership must be unambiguous.", file=sys.stderr)
-        print("  HOW: select one admitted preset. Only legacy presets allow a zero-capacity Dependabot inventory.", file=sys.stderr)
+        print("  HOW: omit Dependabot inventory for renovate-dev. Keep zero-limit inventory for renovate-config and renovate-weekly.", file=sys.stderr)
         return 1
 
 

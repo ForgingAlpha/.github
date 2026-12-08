@@ -1793,8 +1793,10 @@ and the Renovate pause controls `"enabled": false` or `"dependencyDashboardAppro
 The latter holds new proposals for dashboard approval. To freeze production,
 hold the promotion to `main`.
 
-Required CI checks the consumer's root config and the legacy presets' required
-Dependabot inventory with `ci-update-ownership` and `ci-dependabot-coverage`. At cutover the
+Required CI checks the consumer's root config with `ci-update-ownership` and
+`ci-dependabot-coverage`. Only `renovate-dev` covers dependencies without a
+Dependabot config. It requires that file to be absent. Both `renovate-config`
+and `renovate-weekly` require a zero-limit Dependabot inventory. At cutover the
 operator verifies repository identity, App access, the effective preset,
 manager discovery, target protections and required CI. Reconcile open routine
 proposals so coverage continues.
@@ -1823,11 +1825,12 @@ REQ-027 governs the ordinary integration route and its migration. Shared
 automation takes effect on protected `main` after coherent candidate and
 affected-consumer validation. The receiving repository's
 change owner accounts for the updater's disposable exploration, whole-unit review
-and refactoring before integration; its release owner accounts for batch identity,
-composition and reconciliation. Those owners consume the shared control-plane's
-exploration procedure, including its disposable-code duty; this downstream source
-defines no exception. A bot PR or green CI alone does not discharge these duties.
-Automation identity supplies no exemption.
+and refactoring before integration. In a `renovate-dev` repository, the change
+owner fulfills the whole-unit review duty for Mend Renovate's dependency PRs
+into `dev` at the `dev` to `main` promotion PR under REQ-014 and REQ-024.
+The release owner accounts for batch identity, composition and reconciliation.
+Both owners follow the shared control-plane's exploration procedure, including
+its disposable-code duty. A bot PR or passing CI alone cannot fulfill these duties.
 
 The existing `ci-update-ownership` validator requires the ordinary base to
 equal the hosted default. To support different targets, the validator must
@@ -2311,7 +2314,7 @@ jobs protect plan authority, not helper files after a consumer lifecycle script 
 | `ci-alphaapps-policy` | Source-truth baseline structure and fail-closed human CODEOWNERS boundaries |
 | `ci-markdown` | Locked validation of tracked Markdown under repository policy on Linux |
 | `ci-github-actions` | Actionlint, immutable refs, permissions, and trigger safety |
-| `ci-dependabot-coverage` | Renovate-only coverage or per-surface Dependabot inventory validation |
+| `ci-dependabot-coverage` | Coverage through `renovate-dev` alone or per-surface Dependabot inventory. Both `renovate-config` and `renovate-weekly` require zero-limit inventory. |
 | `ci-update-ownership` | Reviewed Renovate preset, target branch and absence of overlapping updater authority |
 | `ci-runtime-profile` | Exact consumer mise projection against the central assigned runtime tuple |
 | `ci-dependency-review` | Mandatory PR vulnerability review and central approved-license policy |

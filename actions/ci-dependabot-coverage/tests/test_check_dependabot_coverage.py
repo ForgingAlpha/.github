@@ -1,6 +1,7 @@
 import importlib.util
 import io
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -146,14 +147,29 @@ class CheckDependabotCoverageTest(unittest.TestCase):
                 extra.unlink()
                 self.assertIn(diagnostic, " ".join(errors))
 
-    def test_missing_inventory_requires_dev_even_without_detected_surfaces(self):
-        self.assertTrue(self.validate())
+    def test_no_updater_config_is_needed_until_a_surface_is_detected(self):
+        self.assertEqual(self.validate(), [])
+        self.write_text("README.md", "# Example\n")
+        self.assertEqual(self.validate(), [])
+        self.write_text("package.json", "{}")
+        self.assertIn("missing Dependabot coverage for npm", " ".join(self.validate()))
+
+    def test_legacy_presets_require_inventory_even_without_detected_surfaces(self):
         for name in ("renovate-config", "renovate-weekly"):
             for options in ({}, {"enabled": False, "ignorePaths": ["**"], "automerge": True}):
                 with self.subTest(name=name, options=options):
                     wrapper = {"extends": ["local>ForgingAlpha/.github:" + name], **options}
                     self.write_text("renovate.json", json.dumps(wrapper))
                     self.assertIn("requires a Dependabot", " ".join(self.validate()))
+
+    def test_unsafe_or_ambiguous_inventory_fails_even_without_surfaces(self):
+        path = self.write_text(".github/dependabot.yaml", "version: 2\nupdates: []\n")
+        other = path.with_suffix(".yml")
+        other.symlink_to(path.name)
+        self.assertIn("must be a regular file", " ".join(self.validate()))
+        other.unlink()
+        other.touch()
+        self.assertIn("ambiguous Dependabot configuration", " ".join(self.validate()))
 
     def test_github_must_be_a_regular_directory(self):
         self.write_text("renovate.json", '{"extends":["local>ForgingAlpha/.github:renovate-dev"]}')
@@ -354,6 +370,17 @@ class CheckDependabotCoverageTest(unittest.TestCase):
                     "WHY: shared action diagnostics should be WHAT/WHY/HOW and consistent with other composites. "
                     f"HOW: restore shell input validation in {ACTION}.",
                 )
+
+    def test_action_runs_the_checker_in_isolated_python(self):
+        self.write_text("package.json", "{}")
+        self.write_text("renovate.json", '{"extends":["local>ForgingAlpha/.github:renovate-dev"]}')
+        steps = yaml.safe_load(ACTION.read_text())["runs"]["steps"]
+        check = next(step for step in steps if step["name"] == "Validate Dependabot coverage")
+        env = dict(os.environ, PYTHONHOME=str(self.root), GITHUB_ACTION_PATH=str(ACTION.parent),
+                   DEPENDABOT_CONFIG_PATH=".github/dependabot.yml", DEPENDABOT_COVERAGE_MODE="fail")
+        result = subprocess.run(["bash", "-c", check["run"]], cwd=self.root, env=env, text=True, capture_output=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("Renovate owns every dependency surface", result.stdout)
 
     def test_parent_ci_dogfoods_dependabot_coverage_action(self):
         workflow_text = WORKFLOW.read_text(encoding="utf-8")

@@ -73,6 +73,22 @@ def push_subject(event):
     return ref.removeprefix("refs/heads/"), after, {"before": before, "after": after}
 
 
+def names_designated_team(rule, team_id):
+    parameters = rule.get("parameters")
+    baseline.require(isinstance(parameters, dict), "effective pull request rule parameters are missing")
+    reviewers = parameters.get("required_reviewers")
+    count = parameters.get("required_approving_review_count")
+    baseline.require(isinstance(reviewers, list) and type(count) is int and count >= 0, "malformed PR review evidence")
+    teams = set()
+    for row in reviewers:
+        reviewer = row.get("reviewer") if isinstance(row, dict) else None
+        baseline.require(isinstance(reviewer, dict) and baseline.positive(reviewer.get("id"))
+                         and isinstance(reviewer.get("type"), str) and reviewer["type"], "malformed required reviewer")
+        if reviewer["type"] == "Team":
+            teams.add(reviewer["id"])
+    return team_id in teams
+
+
 def verify_rule(rules, branch):
     baseline.require(all(isinstance(row, dict) and isinstance(row.get("type"), str)
                          and baseline.positive(row.get("ruleset_id")) for row in rules),
@@ -92,15 +108,8 @@ def verify_rule(rules, branch):
         baseline.require(isinstance(source_type, str) and source_type and isinstance(source, str) and source,
                          "effective pull request rule source is incomplete")
         org_rule = source_type == "Organization" and source == ORGANIZATION
-        if identity != HUMAN_REVIEW_RULE:
-            if not org_rule:
-                continue
-            # Merge-method and thread-resolution rules have no required reviewers.
-            parameters = rule.get("parameters")
-            baseline.require(isinstance(parameters, dict), "effective pull request rule parameters are missing")
-            count = parameters.get("required_approving_review_count")
-            if parameters.get("required_reviewers") == [] and type(count) is int and count == 0:
-                continue
+        if identity != HUMAN_REVIEW_RULE and (not org_rule or not names_designated_team(rule, review["team_id"])):
+            continue
         baseline.require(org_rule, "designated rule has the wrong source")
         baseline.team_configuration([rule], review, canonical_patterns=True)
         team_rows = [row for row in rule["parameters"]["required_reviewers"]

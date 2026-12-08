@@ -1,7 +1,5 @@
 # Composite action: Dependabot coverage validation.
 #
-# Checks Renovate-only coverage or the Dependabot inventory and its documented exceptions.
-#
 # Usage:
 #
 #   jobs:
@@ -14,7 +12,7 @@
 #         - uses: ForgingAlpha/.github/actions/ci-dependabot-coverage@main
 
 name: CI Dependabot Coverage
-description: Verify Renovate-only coverage or match dependency surfaces to Dependabot update blocks.
+description: Check dependency surfaces against renovate-dev alone or Dependabot inventory. The renovate-config and renovate-weekly presets require zero-limit inventory.
 
 inputs:
   mode:
@@ -67,6 +65,6 @@ runs:
             ;;
         esac
 
-        python3 "$GITHUB_ACTION_PATH/scripts/check_dependabot_coverage.py" \
+        python3 -I "$GITHUB_ACTION_PATH/scripts/check_dependabot_coverage.py" \
           --mode "${DEPENDABOT_COVERAGE_MODE}" \
           --config "${DEPENDABOT_CONFIG_PATH}"

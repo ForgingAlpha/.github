@@ -1,5 +1,5 @@
 name: CI Update Ownership
-description: Validate the Renovate preset and require zero-capacity Dependabot inventory only for legacy presets.
+description: Require zero-limit Dependabot inventory for renovate-config and renovate-weekly and reject it for renovate-dev.
 
 runs:
   using: composite

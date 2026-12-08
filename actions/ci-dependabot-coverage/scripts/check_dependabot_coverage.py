@@ -1,5 +1,10 @@
 #!/usr/bin/env python3
-"""Check dependency surfaces against their Renovate or Dependabot coverage."""
+"""Check coverage for detected dependency surfaces.
+
+Only renovate-dev covers surfaces without a Dependabot config. A config alongside
+renovate-dev is an error. The renovate-config and renovate-weekly presets require zero-limit
+Dependabot inventory even when no surfaces are detected.
+"""
 
 from __future__ import annotations
 
@@ -341,6 +346,8 @@ def validate(root: Path, config_path: Path) -> list[str]:
     except OwnershipError as error:
         return [str(error)]
     surfaces = detect_surfaces(root)
+    if not surfaces:
+        return []
 
     if config_path is None:
         for surface in surfaces:
@@ -350,9 +357,6 @@ def validate(root: Path, config_path: Path) -> list[str]:
                 "WHY: detected dependencies need update coverage or documented unmanaged status. "
                 "HOW: add the required Dependabot coverage or enroll the repository in renovate-dev."
             )
-        return errors or ["Missing Dependabot configuration. Only a valid renovate-dev wrapper may omit it."]
-
-    if not surfaces:
         return errors
 
     config = read_yaml_mapping(config_path, errors)

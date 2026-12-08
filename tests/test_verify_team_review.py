@@ -218,6 +218,33 @@ class TeamReviewTests(unittest.TestCase):
             with self.subTest(rows=rows), patch.dict(self.responses, {self.rules_path: rows}):
                 self.refused()
 
+    def test_dev_twin_skips_rules_without_the_designated_team(self):
+        twin = dict(self.rule, ruleset_id=42)
+        other_team = {"reviewer": {"type": "Team", "id": 721}, "minimum_approvals": 1, "file_patterns": ["*"]}
+        for reviewers in ([], [other_team]):
+            params = dict(self.rule["parameters"], required_reviewers=reviewers)
+            unrelated = dict(self.rule, ruleset_id=43, parameters=params)
+            with self.subTest(reviewers=reviewers), patch.dict(self.responses, {self.rules_path: [twin, unrelated]}):
+                self.assertEqual(self.run_entry()["ruleset_ids"], [42])
+            with patch.dict(self.responses, {self.rules_path: [unrelated]}):
+                self.refused()
+
+    def test_dev_twin_does_not_mask_a_weaker_designated_team_rule(self):
+        twin = dict(self.rule, ruleset_id=42)
+        params = dict(self.rule["parameters"], dismiss_stale_reviews_on_push=False)
+        weak = dict(self.rule, ruleset_id=43, parameters=params)
+        with patch.dict(self.responses, {self.rules_path: [twin, weak]}):
+            with self.assertRaisesRegex(SystemExit, "weaker than enrollment"):
+                self.run_entry()
+
+    def test_dev_twin_does_not_mask_unidentifiable_reviewers_or_invalid_counts(self):
+        twin = dict(self.rule, ruleset_id=42)
+        for overrides in ({"required_reviewers": [{}]}, {"required_reviewers": [{"reviewer": {"type": "Team"}}]},
+                          {"required_reviewers": [], "required_approving_review_count": -1}):
+            rule = dict(self.rule, ruleset_id=43, parameters=dict(self.rule["parameters"], **overrides))
+            with self.subTest(overrides=overrides), patch.dict(self.responses, {self.rules_path: [twin, rule]}):
+                self.refused()
+
     def test_main_and_staging_still_require_the_original_rule(self):
         for branch in ("main", "staging"):
             ref = "refs/heads/" + branch
