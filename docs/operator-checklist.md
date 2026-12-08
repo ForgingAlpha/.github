@@ -349,8 +349,9 @@ update, deletion and non-fast-forward requirements throughout.
 
 1. Before changing protection, the protection operator records every rule in force on the branch,
    including review, code scanning where required, status checks, updates,
-   deletion and non-fast-forward updates. List the organization's rulesets in every
-   enforcement state (active, evaluate, disabled). Record each ruleset's
+   deletion and non-fast-forward updates. List the organization's and repository's rulesets in every
+   enforcement state (active, evaluate, disabled), and inspect consumer workflows for any
+   local CI trigger. Record each ruleset's
    repository and branch targets and bypass actors. Confirm the product producer
    is enrolled for the branch and trace its triggers. If the effective branch
    rules do not show which rule dispatches the product workflow, identify that
@@ -365,6 +366,8 @@ update, deletion and non-fast-forward requirements throughout.
    If the ruleset has other targets or a single save is impossible, hold merges
    to the branch. If the product producer's ruleset targets only this consumer,
    add the branch there. Otherwise, use a consumer-scoped product ruleset.
+   Ensure the product ruleset requires strict `CI` bound to the same integration
+   and grants no extra bypass actors.
    If the bootstrap ruleset also covers other branches of this consumer, split it
    first so those branches keep their own bootstrap rule. Once the product
    workflow is required, immediately remove the consumer from the bootstrap
@@ -373,7 +376,7 @@ update, deletion and non-fast-forward requirements throughout.
 3. Read back the effective rules for every branch of this consumer. Confirm
    each other branch previously covered by the bootstrap still requires it. On
    the handed-over branch, confirm the product workflow is the only required
-   workflow and strict `CI` still requires the expected integration.
+   workflow that produces `CI` and strict `CI` still requires the expected integration.
    Verify every rule recorded in step 1 remains in force (code scanning applies
    only where it was required before). Read back both rulesets and verify active
    enforcement, the intended repository and branch targets for each, and unchanged
@@ -387,7 +390,8 @@ update, deletion and non-fast-forward requirements throughout.
    `CI`. On any mismatch in the readback or the run, restore the rules recorded
    in step 1 and do not merge.
 5. Only after the ruleset readback and fresh run confirm the handover may the
-   enrollment change retiring the bootstrap entry merge.
+   enrollment change retiring the bootstrap entry merge. After this merge, recovery needs
+   a reviewed revert of the enrollment change; restoring the ruleset alone is not sufficient.
 
 ### Documentation bootstrap qualification
 
