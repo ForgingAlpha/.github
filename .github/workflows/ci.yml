@@ -48,7 +48,7 @@ jobs:
         run: |
           set -euo pipefail
           python3 actions/ci-update-ownership/scripts/validate_update_ownership.py \
-            --central-preset renovate-config.json --weekly-preset renovate-weekly.json
+            --central-preset renovate-config.json --weekly-preset renovate-weekly.json --dev-preset renovate-dev.json
 
       - name: Validate repository update ownership
         uses: ./actions/ci-update-ownership

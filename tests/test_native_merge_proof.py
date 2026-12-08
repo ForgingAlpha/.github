@@ -129,6 +129,19 @@ class API:
 
 
 class ProofTests(unittest.TestCase):
+    def test_dev_twin_and_transition_use_every_rules_team_threshold(self):
+        api = API()
+        twin = deepcopy(RULE)
+        twin["ruleset_id"] = 42
+        api.rules = [twin]
+        self.assertEqual(proof.collect(api, REPO, api.pull, POLICY)["ruleset_ids"], [42])
+        api.rules.append(deepcopy(RULE))
+        self.assertEqual(proof.collect(api, REPO, api.pull, POLICY)["ruleset_ids"], [42, 25795345])
+        for row in api.rules:
+            reviewer = row["parameters"]["required_reviewers"][0]
+            with patch.dict(reviewer, minimum_approvals=2), self.assertRaisesRegex(ValueError, "human team approval"):
+                proof.collect(api, REPO, api.pull, POLICY)
+
     def test_manual_path_checks_review_without_requiring_arm(self):
         api = API()
         api.run_check()

@@ -67,6 +67,11 @@ CODEOWNERS check. Consider disclosure before adding a private repository to this
 
 ### Native auto-merge enrollment
 
+Keep GitHub native auto-merge and merge queues disabled on `renovate-dev` sites.
+The Mend App uses the PR merge API on its own eligible dependency PRs into `dev`.
+Every change to `main` requires a promotion PR that Leo merges.
+Use the dependency enrollment steps below for these sites.
+
 The target repository’s owner selects its ordinary paths and security-source policy.
 A human personally reviews and merges that enrollment into the protected target branch.
 The two shared workflows read `.github/native-auto-merge.json` from the verified Git
@@ -291,6 +296,34 @@ These additional steps apply only when the classified source merges into dev.
   vulnerable revision.
 
 ## Dependency Proposal Enrollment
+
+- Enroll `alphaapps-site`, `analyzingalpha-site`, `turnkeyleads-site` and
+  `layaslearninglab-site` on their protected default `dev`. In each repository,
+  use the one-line root wrapper `{ "extends": ["local>ForgingAlpha/.github:renovate-dev"] }`.
+  Keep any runtime profile assignment in `.github/update-policy.json` and
+  verify its base is `dev`. Remove the Dependabot YAML, retain alerts and the dependency graph, and apply
+  the organization security configuration that turns off Dependabot security updates.
+  Verify Mend can read Dependabot alerts and opens a security PR without a release age.
+- Qualify the team verifier before trimming the old rules. Create the org-wide
+  `dev-human-review` and `dev-update-authority` rulesets on `dev` from
+  `25795345` and `25795380` respectively. Preserve existing protections and
+  add Mend Renovate (App ID `2740`) with **for pull requests only** on both
+  twins. Record the assigned IDs. Verify team `20299307` and its all-files
+  requirement during overlap, then remove only `dev` from the original rulesets.
+  Verify the original rules still cover `main` and `staging` with no Renovate bypass.
+- Verify `renovate-branch-integrity` permits only Renovate and organization
+  admins to create or update `renovate/**`. Resolve a broken bump through a
+  separate human-reviewed fix PR into `dev`, then let Renovate rebase. Check a
+  Renovate-authored PR from its guarded branch can merge only as a merge commit
+  on a current base with resolved threads, green `CI` and every required workflow.
+  Confirm no bypass on quality, scanning or branch-safety rules.
+- Verify normal release ages, separate majors and Tuesday batch creation. Open
+  dev PRs may rebase after the window. To pause Renovate set `"enabled": false`,
+  or use `"dependencyDashboardApproval": true` to hold new proposals. To freeze
+  production, hold the promotion to `main`. Review dependencies, CodeQL, Copilot
+  and the release browser matrix on that PR. Workers Builds deploys only `main`.
+
+For the central and weekly presets, retain the existing enrollment procedure.
 
 - Confirm the ordinary updater target against REQ-027, the current default/update
   coupling and the separate security target. Reconcile conflicts through the

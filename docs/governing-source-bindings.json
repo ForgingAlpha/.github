@@ -4,32 +4,32 @@
     {
       "id": "README.md#intent",
       "path": "README.md#intent",
-      "sha256": "165214f39e4202234413956802194f819321dbc63d4a8149e259193c6497b5fc",
+      "sha256": "8103e9519876e827cb9ecfab6b92ef0367e790f98dd52dbbf74ce6ddada14433",
       "upstream": []
     },
     {
       "id": "README.md#requirements",
       "path": "README.md#requirements",
-      "sha256": "502d6ed7d8a38e15ae210cdb4261d74ef3e66b9925ebe4e3ec5181b234bf2ac6",
+      "sha256": "e46bbb2c0c6062521f608e14d604527ee380112db246e2320eb3fff7ee212972",
       "upstream": [
         {
           "path": "README.md#intent",
-          "sha256": "165214f39e4202234413956802194f819321dbc63d4a8149e259193c6497b5fc"
+          "sha256": "8103e9519876e827cb9ecfab6b92ef0367e790f98dd52dbbf74ce6ddada14433"
         }
       ]
     },
     {
       "id": "README.md#architecture",
       "path": "README.md#architecture",
-      "sha256": "a2ba50d0d5c3e42a64253b01f0d160d6d85618172aaea1c1ff2886caaa0e29c9",
+      "sha256": "b7d1b99471e74244351b302682d1dd9de06704d956993954a8d66f0310e44149",
       "upstream": [
         {
           "path": "README.md#intent",
-          "sha256": "165214f39e4202234413956802194f819321dbc63d4a8149e259193c6497b5fc"
+          "sha256": "8103e9519876e827cb9ecfab6b92ef0367e790f98dd52dbbf74ce6ddada14433"
         },
         {
           "path": "README.md#requirements",
-          "sha256": "502d6ed7d8a38e15ae210cdb4261d74ef3e66b9925ebe4e3ec5181b234bf2ac6"
+          "sha256": "e46bbb2c0c6062521f608e14d604527ee380112db246e2320eb3fff7ee212972"
         }
       ]
     }

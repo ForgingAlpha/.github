@@ -205,6 +205,33 @@ class TeamReviewTests(unittest.TestCase):
         reviewers[0]["minimum_approvals"] = 0
         self.refused()
 
+    def test_dev_twin_overlap_and_cutover_with_unrelated_pr_rules(self):
+        twin = dict(self.rule, ruleset_id=42)
+        threads = dict(self.rule, ruleset_id=43, parameters={"required_reviewers": [], "required_approving_review_count": 0})
+        for rows in ([self.rule], [twin, self.rule], [twin]):
+            with self.subTest(rows=rows), patch.dict(self.responses, {self.rules_path: [threads, *rows]}):
+                self.assertEqual(self.run_entry()["ruleset_ids"], sorted(r["ruleset_id"] for r in rows))
+        weak = dict(twin, parameters=dict(twin["parameters"], dismiss_stale_reviews_on_push=False))
+        for rows in ([self.rule, weak], [twin, twin], [twin, dict(twin, ruleset_id=44)],
+                     [twin, dict(twin, ruleset_source=None)], [self.rule, dict(twin, ruleset_source_type=None)],
+                     [threads], [dict(twin, ruleset_source="Other")], [dict(twin, ruleset_source_type="Repository")]):
+            with self.subTest(rows=rows), patch.dict(self.responses, {self.rules_path: rows}):
+                self.refused()
+
+    def test_main_and_staging_still_require_the_original_rule(self):
+        for branch in ("main", "staging"):
+            ref = "refs/heads/" + branch
+            self.event = {"repository": REPO, "ref": ref, "after": BASE, "before": HEAD, "deleted": False}
+            self.env.update(GITHUB_EVENT_NAME="push", GITHUB_SHA=BASE, GITHUB_REF=ref)
+            path = self.prefix + "/rules/branches/" + branch + "?per_page=100&page=1"
+            self.responses[self.prefix + "/branches/" + branch] = dict(self.branch, name=branch)
+            self.responses[path] = [dict(self.rule, ruleset_id=42)]
+            self.refused()
+            self.responses[path].append(self.rule)
+            self.assertEqual(self.run_entry()["ruleset_ids"], [25795345])
+            self.responses[path].append(self.rule)
+            self.refused()
+
     def test_unreadable_partial_wrong_source_or_weak_policy(self):
         params = self.rule["parameters"]
         reviewer = params["required_reviewers"][0]
@@ -213,7 +240,7 @@ class TeamReviewTests(unittest.TestCase):
                                 (self.links, self.rules_path, '<https://outside.invalid/data>; rel="next"'),
                                 (self.links, self.rules_path, f'<https://api.github.com{self.rules_path[:-1]}2>; rel="last"'),
                                 (self.rule, "ruleset_source_type", "Repository"), (self.rule, "ruleset_source", "Other"),
-                                (self.rule, "ruleset_id", 42), (params, "dismiss_stale_reviews_on_push", False),
+                                (self.rule, "ruleset_id", True), (params, "dismiss_stale_reviews_on_push", False),
                                 (params, "required_approving_review_count", 0), (params, "required_reviewers", []),
                                 (reviewer, "reviewer", {"id": 20299307, "type": "User"}),
                                 (reviewer, "reviewer", {"id": 1000, "type": "Team"}),

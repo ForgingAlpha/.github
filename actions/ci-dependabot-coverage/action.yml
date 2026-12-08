@@ -1,7 +1,6 @@
 # Composite action: Dependabot coverage validation.
 #
-# Checks that detected dependency surfaces have matching `.github/dependabot.yml`
-# update coverage, or a documented unmanaged-surface reason.
+# Checks Renovate-only coverage or the Dependabot inventory and its documented exceptions.
 #
 # Usage:
 #
@@ -15,7 +14,7 @@
 #         - uses: ForgingAlpha/.github/actions/ci-dependabot-coverage@main
 
 name: CI Dependabot Coverage
-description: "Dependabot coverage: deterministic manifest/update-block validation"
+description: Verify Renovate-only coverage or match dependency surfaces to Dependabot update blocks.
 
 inputs:
   mode:

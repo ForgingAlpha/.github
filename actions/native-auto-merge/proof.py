@@ -132,11 +132,7 @@ def collect(api, repository, pull, policy):
             "head is reused or its PR association cannot be proved")
     rules = [row for page in api.pages(f"repos/{repository}/rules/branches/{branch}?per_page=100",
                                        fresh=True) for row in page]
-    verify_team_review.verify_rule(rules)
-    designated = next(rule["parameters"] for rule in rules
-                      if rule.get("ruleset_id") == verify_team_review.HUMAN_REVIEW_RULE and rule["type"] == "pull_request")
-    minimum = next(row["minimum_approvals"] for row in designated["required_reviewers"]
-                   if row["reviewer"]["type"] == "Team" and row["reviewer"]["id"] == team_id)
+    minimum_by_rule = verify_team_review.verify_rule(rules, branch)
     team = api.get(TEAM_PATH, fresh=True)
     require(team["id"] == team_id and team["organization"]["login"] == "ForgingAlpha", "team identity changed")
     members = {row["id"]: row["login"] for page in api.pages(TEAM_PATH + "/members?per_page=100", fresh=True)
@@ -154,7 +150,7 @@ def collect(api, repository, pull, policy):
             "ambiguous head update order")
     different_pusher = any(row.get("parameters", {}).get("require_last_push_approval") is True
                            for row in rules if row["type"] == "pull_request")
-    approvals = review_evidence(snapshot, pull, members, minimum, history[0], different_pusher)
+    approvals = review_evidence(snapshot, pull, members, max(minimum_by_rule.values()), history[0], different_pusher)
     arm = request_evidence(snapshot, pull, policy)
     if arm:
         from protection import verify_qualification
@@ -167,7 +163,7 @@ def collect(api, repository, pull, policy):
             "head does not contain the current protected base")
     merge = snapshot["potentialMergeCommit"]
     return {"schema": SCHEMA, "repository_id": policy["repository_id"], "pr": pr, "pr_node": pull["node_id"],
-            "branch": branch, "head": head, "base": base, "integration": merge["oid"],
+            "branch": branch, "ruleset_ids": sorted(minimum_by_rule), "head": head, "base": base, "integration": merge["oid"],
             "tree": merge["tree"]["oid"], "head_ref": ref, "head_update_id": history[0]["id"], "reviews": approvals, "request": arm}
 
 

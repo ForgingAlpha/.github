@@ -1004,7 +1004,7 @@ def application_common(root, event, entry, api, plan):
     checked(source_script("actions/ci-dependabot-coverage/scripts/check_dependabot_coverage.py", "--root", root), root)
     checked(source_script("actions/ci-update-ownership/scripts/validate_update_ownership.py", "--repository-root", root,
                           "--default-branch", event["repository"]["default_branch"], "--policy", ".github/update-policy.json",
-                          "--renovate", "renovate.json", "--dependabot", ".github/dependabot.yml"), root)
+                          "--renovate", "renovate.json"), root)
 
 
 def verify_runtime(root, plan):

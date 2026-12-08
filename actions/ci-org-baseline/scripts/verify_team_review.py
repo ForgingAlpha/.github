@@ -73,23 +73,43 @@ def push_subject(event):
     return ref.removeprefix("refs/heads/"), after, {"before": before, "after": after}
 
 
-def verify_rule(rules):
+def verify_rule(rules, branch):
     baseline.require(all(isinstance(row, dict) and isinstance(row.get("type"), str)
                          and baseline.positive(row.get("ruleset_id")) for row in rules),
                      "effective rule identity is incomplete")
-    matches = [row for row in rules if row["type"] == "pull_request" and row["ruleset_id"] == HUMAN_REVIEW_RULE]
-    baseline.require(len(matches) == 1, "designated organization pull request rule is missing or ambiguous")
-    rule = matches[0]
-    baseline.require(rule.get("ruleset_source_type") == "Organization" and rule.get("ruleset_source") == ORGANIZATION,
-                     "designated rule has the wrong source")
-    # Validate the full rule, then bind its designated team to the canonical all-file list.
-    # A later negative pattern can undo an earlier '*'.
     review = baseline.ORGANIZATION_HUMAN_REVIEW
-    baseline.team_configuration([rule], review)
-    team_rows = [row for row in rule["parameters"]["required_reviewers"]
-                 if row["reviewer"].get("type") == "Team" and row["reviewer"].get("id") == review["team_id"]]
-    baseline.require(len(team_rows) == 1 and team_rows[0]["file_patterns"] == ["*"],
-                     "designated team lacks an unambiguous canonical all-files requirement")
+    minimum_by_rule = {}
+    seen = set()
+    for rule in rules:
+        if rule["type"] != "pull_request":
+            continue
+        identity = rule["ruleset_id"]
+        if branch != "dev" and identity != HUMAN_REVIEW_RULE:
+            continue
+        baseline.require(identity not in seen, "duplicate effective pull request rule")
+        seen.add(identity)
+        source_type, source = rule.get("ruleset_source_type"), rule.get("ruleset_source")
+        baseline.require(isinstance(source_type, str) and source_type and isinstance(source, str) and source,
+                         "effective pull request rule source is incomplete")
+        org_rule = source_type == "Organization" and source == ORGANIZATION
+        if identity != HUMAN_REVIEW_RULE:
+            if not org_rule:
+                continue
+            # Merge-method and thread-resolution rules have no required reviewers.
+            parameters = rule.get("parameters")
+            baseline.require(isinstance(parameters, dict), "effective pull request rule parameters are missing")
+            count = parameters.get("required_approving_review_count")
+            if parameters.get("required_reviewers") == [] and type(count) is int and count == 0:
+                continue
+        baseline.require(org_rule, "designated rule has the wrong source")
+        baseline.team_configuration([rule], review, canonical_patterns=True)
+        team_rows = [row for row in rule["parameters"]["required_reviewers"]
+                     if row["reviewer"].get("type") == "Team" and row["reviewer"].get("id") == review["team_id"]]
+        baseline.require(len(team_rows) == 1, "ambiguous required team")
+        minimum_by_rule[identity] = team_rows[0]["minimum_approvals"]
+    baseline.require(minimum_by_rule and len(minimum_by_rule.keys() - {HUMAN_REVIEW_RULE}) <= 1,
+                     "designated organization pull request rule is missing or ambiguous")
+    return minimum_by_rule
 
 
 def current_review():
@@ -109,9 +129,12 @@ def current_review():
     baseline.require(live.get("name") == branch and live.get("protected") is True
                      and live.get("commit", {}).get("sha") == tip, "protected branch identity or tip changed")
     rules = api.rules(name, branch)
-    verify_rule(rules)
+    identities = sorted(verify_rule(rules, branch))
+    receipt_ids = {"ruleset_ids": identities}
+    if len(identities) == 1:
+        receipt_ids["ruleset_id"] = identities[0]
     return ({"repository": name, "repository_id": identity, "branch": branch, kind: receipt,
-             "ruleset_id": HUMAN_REVIEW_RULE, **baseline.ORGANIZATION_HUMAN_REVIEW}, rules)
+             **receipt_ids, **baseline.ORGANIZATION_HUMAN_REVIEW}, rules)
 
 
 def main():

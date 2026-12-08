@@ -1,5 +1,6 @@
 import importlib.util
 import io
+import json
 import subprocess
 import sys
 import tempfile
@@ -116,6 +117,31 @@ class CheckDependabotCoverageTest(unittest.TestCase):
                     f"WHY: every dependency surface needs update coverage or documented unmanaged status. "
                     f"HOW: inspect missing-config handling; errors={errors!r}",
                 )
+
+    def test_renovate_only_requires_one_exact_organization_preset(self):
+        self.write_text("package.json", "{}")
+        for name in ("renovate-config", "renovate-weekly", "renovate-dev"):
+            self.write_text("renovate.json", json.dumps({"extends": ["local>ForgingAlpha/.github:" + name]}))
+            with redirect_stdout(io.StringIO()) as output:
+                self.assertEqual(checker.main(["--root", str(self.root)]), 0)
+            self.assertIn("Renovate owns every dependency surface", output.getvalue())
+        good = "local>ForgingAlpha/.github:renovate-dev"
+        for raw in ("{", "[]", "{}", json.dumps({"extends": good}), json.dumps({"extends": [good, good]}),
+                    json.dumps({"extends": ["local>Other/.github:renovate-dev"]})):
+            self.write_text("renovate.json", raw)
+            self.assertTrue(self.validate())
+
+    def test_both_dependabot_spellings_conflict_with_dev_and_still_check_legacy_coverage(self):
+        for suffix in ("yml", "yaml"):
+            path = self.write_text(".github/dependabot." + suffix, "version: 2\nupdates: []\n")
+            self.write_text("renovate.json", '{"extends":["local>ForgingAlpha/.github:renovate-dev"]}')
+            self.assertIn("two updaters", self.validate()[0])
+            self.write_text("package.json", "{}")
+            self.write_text("renovate.json", '{"extends":["local>ForgingAlpha/.github:renovate-weekly"]}')
+            self.assertIn("missing Dependabot coverage for npm", self.validate()[0])
+            path.write_text("version: 2\nupdates: [{package-ecosystem: npm, directory: /}]\n")
+            self.assertEqual(self.validate(), [])
+            path.unlink()
 
     def test_nested_action_manifest_requires_matching_github_actions_directory(self):
         self.write_text(".github/workflows/ci.yml", "name: CI\n")

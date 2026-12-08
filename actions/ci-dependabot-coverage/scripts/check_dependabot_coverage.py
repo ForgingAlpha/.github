@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate Dependabot update coverage for obvious dependency surfaces."""
+"""Check dependency surfaces against their Renovate or Dependabot coverage."""
 
 from __future__ import annotations
 
@@ -15,6 +15,9 @@ from typing import Any
 
 import yaml
 
+# Use the ownership policy from the defining action checkout.
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "ci-update-ownership/scripts"))
+from validate_update_ownership import OwnershipError, admitted_preset, check_dev_updater, dependabot_config, load_json
 
 IGNORED_DIRS = {
     ".git",
@@ -321,17 +324,32 @@ def surface_is_unmanaged(surface: Surface, unmanaged: list[UnmanagedSurface]) ->
 
 def validate(root: Path, config_path: Path) -> list[str]:
     errors: list[str] = []
+    wrapper = root / "renovate.json"
+    preset = None
+    if wrapper.is_file() and not wrapper.is_symlink():
+        try:
+            preset = admitted_preset(load_json(wrapper))
+        except OwnershipError:
+            pass  # An unreadable wrapper cannot establish coverage. Check Dependabot below.
+    try:
+        config_path = dependabot_config(root, config_path)
+        check_dev_updater(preset, config_path)
+    except OwnershipError as error:
+        return [str(error)]
+    if config_path is None and preset:
+        print(f"Renovate owns every dependency surface through {preset}.")
+        return []
     surfaces = detect_surfaces(root)
     if not surfaces:
         return errors
 
-    if not config_path.exists():
+    if config_path is None:
         for surface in surfaces:
             errors.append(
                 f"{surface.path}: missing Dependabot coverage for {surface.ecosystem} at {surface.directory}. "
                 "WHAT: .github/dependabot.yml is missing while this dependency surface exists. "
                 "WHY: detected dependencies need update coverage or documented unmanaged status. "
-                "HOW: add .github/dependabot.yml from templates/dependabot/ or remove the dependency surface."
+                "HOW: select an organization Renovate preset in renovate.json or add the required Dependabot coverage."
             )
         return errors
 
@@ -386,7 +404,7 @@ def main(argv: list[str] | None = None) -> int:
     if errors:
         print("✗ Dependabot coverage validation failed", file=sys.stderr)
         print(
-            "WHAT: one or more detected dependency surfaces lack Dependabot update coverage.",
+            "WHAT: dependency update coverage is missing, overlapping or invalid.",
             file=sys.stderr,
         )
         print(
@@ -394,7 +412,7 @@ def main(argv: list[str] | None = None) -> int:
             file=sys.stderr,
         )
         print(
-            "HOW: add a matching .github/dependabot.yml update block or a documented unmanaged-surface comment.",
+            "HOW: verify the root Renovate preset and the applicable Dependabot configuration below.",
             file=sys.stderr,
         )
         for error in errors:

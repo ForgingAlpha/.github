@@ -66,6 +66,7 @@ class UpdateOwnershipTest(unittest.TestCase):
         self.assertNotIn("if", commands[0])
         self.assertNotIn("continue-on-error", commands[0])
         self.assertIn("--weekly-preset renovate-weekly.json", commands[0]["run"])
+        self.assertIn("--dev-preset renovate-dev.json", commands[0]["run"])
         valid = subprocess.run(["bash", "-c", commands[0]["run"]], cwd=ROOT, capture_output=True, text=True)
         self.assertEqual(valid.returncode, 0, valid.stderr)
         with tempfile.TemporaryDirectory() as directory:
@@ -128,6 +129,80 @@ class UpdateOwnershipTest(unittest.TestCase):
             self.assertNotIn("continue-on-error", boundary)
         result = self.run_owned_action(ROOT)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_dev_preset_exact_policy(self):
+        dev = update_ownership.load_json(ROOT / "renovate-dev.json")
+        update_ownership.validate_dev_preset(dev)
+        for changes in ({"automerge": True}, {"platformAutomerge": True}, {"osvVulnerabilityAlerts": True},
+                        {"extends": [update_ownership.WEEKLY_PRESET]}, {"baseBranchPatterns": ["main", "dev"]},
+                        {"vulnerabilityAlerts": {"enabled": 1}}, {"description": None}, {"extra": True},
+                        {"packageRules": dev["packageRules"][1:]}, {"packageRules": dev["packageRules"][::-1]}):
+            with self.subTest(changes=changes), self.assertRaises(update_ownership.OwnershipError):
+                update_ownership.validate_dev_preset(dict(dev, **changes))
+        for index, changes in ((0, {"enabled": 0}), (0, {"automerge": True}), (1, {"matchBaseBranches": ["main"]}),
+                               (1, {"automergeType": "branch"}), (1, {"platformAutomerge": False}),
+                               (1, {"automergeStrategy": "squash"}), (1, {"automerge": 1}),
+                               (1, {"updateNotScheduled": False}), (1, {"description": {}})):
+            changed = copy.deepcopy(dev)
+            changed["packageRules"][index].update(changes)
+            with self.subTest(changes=changes), self.assertRaises(update_ownership.OwnershipError):
+                update_ownership.validate_dev_preset(changed)
+
+    def test_dev_wrapper_only_admits_documented_pauses(self):
+        wrapper = {"extends": [update_ownership.DEV_PRESET]}
+        for extra in ({}, {"$schema": "url"}, {"enabled": False}, {"dependencyDashboardApproval": True}):
+            update_ownership.validate_renovate(dict(wrapper, **extra), "dev")
+        for extra in ({"baseBranchPatterns": ["dev"]}, {"packageRules": []}, {"enabled": True}, {"enabled": 0},
+                      {"dependencyDashboardApproval": False}, {"dependencyDashboardApproval": 1}, {"$schema": {}},
+                      {"vulnerabilityAlerts": {"enabled": False}}, {"automerge": False}):
+            with self.subTest(extra=extra), self.assertRaises(update_ownership.OwnershipError):
+                update_ownership.validate_renovate(dict(wrapper, **extra), "dev")
+        with self.assertRaisesRegex(update_ownership.OwnershipError, "default branch"):
+            update_ownership.validate_renovate(wrapper, "main")
+
+    def test_single_updater_and_optional_dependabot_through_action(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / ".github").mkdir()
+            for preset in update_ownership.ORG_PRESETS:
+                (root / "renovate.json").write_text(json.dumps({"extends": [preset]}))
+                single = self.run_owned_action(root, "dev")
+                self.assertEqual(single.returncode, 0, single.stderr)
+                self.assertIn("single updater", single.stdout)
+                for suffix in ("yml", "yaml"):
+                    inventory = root / (".github/dependabot." + suffix)
+                    inventory.write_text(yaml.safe_dump(self.dependabot))
+                    present = self.run_owned_action(root, "dev")
+                    if preset == update_ownership.DEV_PRESET:
+                        self.assertNotEqual(present.returncode, 0)
+                        self.assertIn("two updaters", present.stderr)
+                    else:
+                        self.assertEqual(present.returncode, 0, present.stderr)
+                        inventory.write_text("version: 2")
+                        self.assertNotEqual(self.run_owned_action(root, "dev").returncode, 0)
+                    inventory.unlink()
+            (root / "renovate.json").write_text(json.dumps({"extends": [update_ownership.DEV_PRESET]}))
+            policy = root / ".github/update-policy.json"
+            policy.write_text(json.dumps(self.policy))
+            self.assertEqual(self.run_owned_action(root, "dev").returncode, 0)
+            policy.write_text(json.dumps(dict(self.policy, base_branch="main")))
+            self.assertNotEqual(self.run_owned_action(root, "dev").returncode, 0)
+
+    def test_optional_inventory_cannot_hide_an_ambiguous_or_unreadable_config(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            inventory = root / ".github/dependabot.yaml"
+            inventory.parent.mkdir()
+            inventory.symlink_to(root / "missing")
+            with self.assertRaisesRegex(update_ownership.OwnershipError, "regular file"):
+                update_ownership.dependabot_config(root, inventory.with_suffix(".yml"))
+            inventory.unlink()
+            inventory.touch()
+            with self.assertRaisesRegex(update_ownership.OwnershipError, "must be"):
+                update_ownership.dependabot_config(root, root / "dependabot.yml")
+            inventory.with_suffix(".yml").touch()
+            with self.assertRaisesRegex(update_ownership.OwnershipError, "ambiguous"):
+                update_ownership.dependabot_config(root, inventory)
 
     def test_native_and_existing_wrappers_follow_the_hosted_default(self):
         with tempfile.TemporaryDirectory() as directory:

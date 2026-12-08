@@ -49,7 +49,7 @@ def native_request():
 class GitHub:
     """Only named GETs and the native enable mutation are routable in this fixture."""
 
-    def __init__(self):
+    def __init__(self, team_rule=TEAM_RULE):
         self.repo = {"id": RID, "full_name": REPO, "default_branch": "dev", "archived": False,
                      "allow_auto_merge": True, "allow_merge_commit": True}
         self.pull = {"number": NUMBER, "node_id": NODE, "state": "open", "draft": False, "auto_merge": None,
@@ -71,7 +71,7 @@ class GitHub:
             f"apps/{SLUG}": {"id": 846234, "slug": SLUG},
             f"users/{SLUG}%5Bbot%5D": {"id": REQUESTER, "type": "Bot", "login": f"{SLUG}[bot]"},
             FILES: [[{"filename": "src/parser.py", "status": "modified"}]],
-            RULES: [[rule("pull_request", TEAM_RULE, {
+            RULES: [[rule("pull_request", team_rule, {
                 "required_approving_review_count": 1, "dismiss_stale_reviews_on_push": True,
                 "required_reviewers": [{"reviewer": {"type": "Team", "id": 20299307}, "minimum_approvals": 1,
                                         "file_patterns": ["*"]}]})],
@@ -150,6 +150,13 @@ class GitHub:
 
 
 class RequestTests(unittest.TestCase):
+    def test_dev_twin_still_requires_qualified_bypass_free_native_route(self):
+        api = GitHub(team_rule=42)
+        self.assertTrue(api.run(mutate=False))
+        api.rows[f"{PREFIX}/rulesets/42?includes_parents=true"]["bypass_actors"] = [
+            {"actor_type": "Integration", "actor_id": 2740, "bypass_mode": "pull_request"}]
+        self.assert_refused(api)
+
     def assert_refused(self, api):
         with self.assertRaises((ValueError, armer.security.PolicyError)):
             api.run()

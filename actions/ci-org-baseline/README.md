@@ -281,8 +281,10 @@ The common job runs the following once, before product jobs, with exact head/bas
 5. Full workflow/composite inventory: actionlint and check_workflows.py always run for
    application profiles, including Markdown-only changes. Existing reviewed exceptions
    retain their owned validation; they cannot skip this complete check.
-6. Existing Dependabot coverage and complete update-ownership validation. Missing
-   required update policy or owner fails.
+6. Validate dependency coverage and update ownership. An admitted root Renovate
+   preset may be the sole updater. A legacy Dependabot inventory must cover its
+   surfaces with zero normal PR capacity. Either Dependabot filename alongside
+   `renovate-dev` fails. Any explicit update policy must match the default branch.
 7. Pinned dependency-review Action with low severity and existing license policy and
    exact-artifact evidence validation. Add the scoped `workspace` input at
    ci-dependency-review/action.yml, defaulting to the existing github.workspace.
@@ -330,6 +332,8 @@ admission and without secrets. They are not trusted policy assertions.
 
 ## Existing tool literal custody
 
+The dev preset inherits the weekly policy and its existing exclusions. It adds
+GitHub vulnerability-alert PRs and PR-based automerge only into `dev`.
 The approved Renovate presets contain no custom manager. The update-ownership
 validator rejects unapproved manager configuration. There are
 no literal-manager file patterns to relocate. Keep existing actionlint version/checksum,
@@ -648,8 +652,12 @@ records the event's before/after commits. A moved subject or unavailable
 metadata fails the job. GitHub supplies the defining reusable workflow SHA
 separately from the caller revision. [Actions job context](https://docs.github.com/en/actions/reference/workflows-and-actions/contexts#job-context)
 
-The active organization rule `25795345` must require stale-review dismissal,
-at least one approval, and at least one approval from team `20299307` using
+On `main` and `staging` the verifier requires organization rule `25795345`.
+On `dev` it accepts that rule, the ForgingAlpha `dev-human-review` twin, or
+one of each during the transition. It identifies the twin by organization and
+canonical team requirements and records the actual ruleset IDs. Each accepted
+rule must require stale-review dismissal, at least one approval from the PR
+review rule, and at least one approval from team `20299307` using
 the canonical file list `["*"]`. Later exclusions can remove paths from a
 wildcard match. GitHub serves active rules through its metadata-read endpoint.
 [Effective branch rules](https://docs.github.com/en/rest/repos/rules#get-rules-for-a-branch) · [Required reviewers](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets#required-reviewers)
@@ -657,7 +665,9 @@ wildcard match. GitHub serves active rules through its metadata-read endpoint.
 A passing job records the readable rule and revision. Before relying on it for
 a cutover, the protection operator must verify the designated team's human
 membership, eligibility and Write grant, bypass settings, and effective coverage
-of all paths. The operator must also qualify the exact hosted caller, event,
+of all paths. Only the Mend Renovate App may use the updater's PR-only bypass
+on `dev-human-review` and `dev-update-authority` under REQ-024. The operator
+must also qualify the exact hosted caller, event,
 revision and emitting App and prove a proposed change cannot skip or replace the
 required check. Keep existing repository CI and CODEOWNERS checks until that
 target has hosted valid-pass and invalid-block evidence.

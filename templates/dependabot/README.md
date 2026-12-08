@@ -1,6 +1,11 @@
 # Dependabot Templates
 
-Use these security-only templates when enrolling a repository through the
+Use these zero-capacity Dependabot inventories only in repositories outside
+the `renovate-dev` route. In a `renovate-dev` repository, omit the Dependabot
+YAML, keep GitHub alerts enabled and disable Dependabot security updates through
+the organization security configuration. Renovate opens the security PRs.
+
+For a legacy repository, select a template through the
 [operator checklist](../../docs/operator-checklist.md#dependency-proposal-enrollment).
 For a new repository with a managed dependency, review the root `renovate.json`
 that extends the [organization's weekly preset](../../renovate-config.json).

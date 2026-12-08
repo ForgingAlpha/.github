@@ -1,5 +1,5 @@
 name: CI Update Ownership
-description: Validate Renovate normal-update ownership and security-only Dependabot configuration.
+description: Validate the selected Renovate preset and any permitted zero-capacity Dependabot inventory.
 
 runs:
   using: composite
