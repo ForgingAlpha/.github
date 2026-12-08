@@ -355,7 +355,8 @@ update, deletion and non-fast-forward requirements throughout.
    repository and branch targets and bypass actors. Confirm the product producer
    is enrolled for the branch and trace its triggers. If the effective branch
    rules do not show which rule dispatches the product workflow, identify that
-   rule from the full list.
+   rule from the full list. Before saving any change, qualify the product producer
+   for equivalent coverage and inventory all consumers of the `CI` result.
    Reconcile or retire any evaluate-mode or duplicate trigger so exactly one
    active required workflow produces `CI` after the handover.
 2. Keep a required workflow on the branch throughout the handover. If the
@@ -374,11 +375,12 @@ update, deletion and non-fast-forward requirements throughout.
    ruleset scoped to the retired branch alone.
    Requiring both workflows during this brief overlap fails closed.
 3. Read back the effective rules for every branch of this consumer. Confirm
-   each other branch previously covered by the bootstrap still requires it. On
+   each other branch of this consumer still requires its previously required
+   workflow (the bootstrap only where it was required). On
    the handed-over branch, confirm the product workflow is the only required
    workflow that produces `CI` and strict `CI` still requires the expected integration.
-   Verify every rule recorded in step 1 remains in force (code scanning applies
-   only where it was required before). Read back both rulesets and verify active
+   Verify every other rule recorded in step 1 remains in force (code scanning applies
+   only where it was required before). Read back each changed ruleset and verify active
    enforcement, the intended repository and branch targets for each, and unchanged
    bypass actors. Confirm the product ruleset grants no bypass actors beyond
    those already authorized for the branch.

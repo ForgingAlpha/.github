@@ -69,10 +69,15 @@ class CatalogTests(unittest.TestCase):
         for branch in ("main", "staging"):
             with self.subTest(branch=branch), self.assertRaisesRegex(ValueError, refusal):
                 baseline.select(entries, current, identity, branch)
-        for branch in ("dev", "main"):
-            for name, repo_id in ((previous, identity), (current, identity + 1)):
+        dual_site = {**site, "branches": ["dev", "main"]}
+        dual_entries = baseline.catalog({"schema_version": 2, "repositories": [dual_site]})
+        self.assertEqual(baseline.select(dual_entries, current, identity, "main"), dual_site)
+        for name, repo_id in ((previous, identity), (current, identity + 1)):
+            for branch in ("dev", "main"):
                 with self.subTest(name=name, repo_id=repo_id, branch=branch), self.assertRaisesRegex(ValueError, refusal):
                     baseline.select(entries, name, repo_id, branch)
+            with self.subTest(name=name, repo_id=repo_id, enrollment="dual-branch main"), self.assertRaisesRegex(ValueError, refusal):
+                baseline.select(dual_entries, name, repo_id, "main")
         self.assertNotIn(previous, runtime)
 
 
