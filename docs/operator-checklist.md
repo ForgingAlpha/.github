@@ -345,6 +345,52 @@ operator path; an agent must not borrow a human browser session or credential to
 perform reserved protection writes. Preserve the existing status, scanning, review,
 update, deletion and non-fast-forward requirements throughout.
 
+### Retiring a documentation bootstrap branch in favor of a product producer
+
+1. Before changing protection, the protection operator records every rule in force on the branch,
+   including review, code scanning where required, status checks, updates,
+   deletion and non-fast-forward updates. List the organization's rulesets in every
+   enforcement state (active, evaluate, disabled). Record each ruleset's
+   repository and branch targets and bypass actors. Confirm the product producer
+   is enrolled for the branch and trace its triggers. If the effective branch
+   rules do not show which rule dispatches the product workflow, identify that
+   rule from the full list.
+   Reconcile or retire any evaluate-mode or duplicate trigger so exactly one
+   active required workflow produces `CI` after the handover.
+2. Keep a required workflow on the branch throughout the handover. If the
+   bootstrap ruleset targets only this consumer branch, replace its required
+   workflow with the product workflow in one save. Keep strict `CI` bound to
+   the same integration.
+
+   If the ruleset has other targets or a single save is impossible, hold merges
+   to the branch. If the product producer's ruleset targets only this consumer,
+   add the branch there. Otherwise, use a consumer-scoped product ruleset.
+   If the bootstrap ruleset also covers other branches of this consumer, split it
+   first so those branches keep their own bootstrap rule. Once the product
+   workflow is required, immediately remove the consumer from the bootstrap
+   ruleset scoped to the retired branch alone.
+   Requiring both workflows during this brief overlap fails closed.
+3. Read back the effective rules for every branch of this consumer. Confirm
+   each other branch previously covered by the bootstrap still requires it. On
+   the handed-over branch, confirm the product workflow is the only required
+   workflow and strict `CI` still requires the expected integration.
+   Verify every rule recorded in step 1 remains in force (code scanning applies
+   only where it was required before). Read back both rulesets and verify active
+   enforcement, the intended repository and branch targets for each, and unchanged
+   bypass actors. Confirm the product ruleset grants no bypass actors beyond
+   those already authorized for the branch.
+4. Observe a fresh pull request run targeting the branch. Trigger it with a new
+   head commit or by closing and reopening the pull request. A job re-run reuses
+   the original workflow SHA. Confirm the product workflow ran exactly once as
+   the required workflow at its protected source ref and produced the single
+   `CI` check. Verify the bootstrap did not run and no other producer reported
+   `CI`. On any mismatch in the readback or the run, restore the rules recorded
+   in step 1 and do not merge.
+5. Only after the ruleset readback and fresh run confirm the handover may the
+   enrollment change retiring the bootstrap entry merge.
+
+### Documentation bootstrap qualification
+
 1. Verify the exact current protected `.github/main` source and pre-merge check/
    review evidence. For the one authorized selector transition, capture and compare
    the complete current rule against expected-old state. Replace only its shared
@@ -355,12 +401,10 @@ update, deletion and non-fast-forward requirements throughout.
    Future protected main merges do not require selector repins or source activation.
 2. Select only repositories and branches covered by both the approved source
    enrollment and the operator task’s authorized target scope.
-   The catalog selects documentation on `dev` and `main` for
-   `ForgingAlpha/layaslearninglab-site` (repository ID `1420939261`). Before
-   adopting this enrollment, retain existing enforcement and run a separately
+   Before adopting a new documentation enrollment, retain existing enforcement and run a separately
    authorized, nonenforcing evaluation pinned to the exact checker and catalog
    commit. A workflow already following shared `main` uses the new enrollment at
-   the protected merge. For the first documentation-only promotion, verify the
+   the protected merge. For a first documentation-only promotion, verify the
    site's exact converted `dev`, empty sole-root `main`, approved dual-branch
    README scopes and direct route. Verify the reviewed enrollment on protected
    shared `main` before relying on it. Qualify the effective team review on target `main`,
