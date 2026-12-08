@@ -2070,10 +2070,8 @@ entry. It retains `dev` for `ForgingAlpha/layaslearninglab-site` (repository ID
 `1420939261`) only as an uninvoked placeholder. If invoked on an application
 tree, the documentation bootstrap fails closed. Laya `main` has no Organization
 Baseline enrollment, so a bootstrap invocation there fails with
-`unknown or changed consumer identity/profile/base branch`. After the handover,
-Private Astro CI from the private shared CI repository produces the required
-`CI` on both `dev` and `main`.
-See the [Laya main protection handover](docs/operator-checklist.md#laya-main-protection-handover).
+`unknown or changed consumer identity/profile/base branch`.
+See the [checklist for handing protection over to a product producer](docs/operator-checklist.md#retiring-a-documentation-bootstrap-branch-in-favor-of-a-product-producer).
 
 Qualify the exact combined checker and enrollment in a nonenforcing evaluation
 before merging a new enrollment into shared `main`. A workflow already following

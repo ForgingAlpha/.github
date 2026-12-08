@@ -345,40 +345,34 @@ operator path; an agent must not borrow a human browser session or credential to
 perform reserved protection writes. Preserve the existing status, scanning, review,
 update, deletion and non-fast-forward requirements throughout.
 
-### Laya main protection handover
+### Retiring a documentation bootstrap branch in favor of a product producer
 
-Before the handover, `Laya private Astro CI` (ruleset `28295998`) selects only
-`refs/heads/dev`. On Laya `main`, `central-ci-enrolled-profiles` (ruleset
-`25893764`) supplies the only `workflows` rule, requiring
-`.github/workflows/org-baseline.yml`, and requires `CI` from integration
-`15368`. Both rules have `do_not_enforce_on_create` set to `false`.
-The active rules do not explain why Private Astro CI ran on
-[Laya release PR #17](https://github.com/ForgingAlpha/layaslearninglab-site/pull/17).
+1. Before narrowing or retiring a consumer branch's bootstrap enrollment, the
+   protection operator confirms that the product producer is already enrolled
+   for that branch and traces what triggers it. Record the effective branch
+   rules, the repositories and branches each ruleset targets, and its bypass actors.
+2. Keep a required workflow on the branch throughout the handover. If the
+   bootstrap ruleset targets only this consumer branch, replace its required
+   workflow with the product workflow in one save. Keep strict `CI` bound to
+   the same integration.
 
-1. The protection operator traces what triggered Private Astro CI on that PR,
-   confirms no duplicate or evaluate-mode rule remains, and checks which
-   repositories and branches `25893764` targets.
-2. If the operator confirms `25893764` targets only Laya `main`, replace its
-   `.github/workflows/org-baseline.yml` entry with `.github/workflows/astro.yml`
-   from the private shared CI repository (repository ID `1474801574`, ref
-   `refs/heads/main`) in one save. Keep its strict `CI` rule bound to
-   integration `15368` unchanged.
-
-   Use two saves only if `25893764` also targets other repositories and the
-   single-save swap is impossible. Hold merges to Laya `main`. Add
-   `refs/heads/main` to `28295998`, retaining `refs/heads/dev`, then immediately
-   remove only Laya from `25893764`. Both producers are briefly required on the
-   frozen branch, so the overlap fails closed. Never reverse these edits.
-   Removing Laya first would leave `main` without a required workflow and with
-   only the unbound `CI` check from ruleset `14931745`.
-3. Read back `/rules/branches/main` for Laya. Confirm that `workflows` requires
-   only `.github/workflows/astro.yml` from repository ID `1474801574` at
-   `refs/heads/main`, that strict `CI` is required from integration `15368`,
-   and that approval from team `20299307` and code scanning are still required.
-   Retrigger Laya PR #17 with a fresh commit or a pull request `synchronize`
-   event. A job re-run reuses the original workflow SHA.
-4. Only after that readback confirms every protection may the PR retiring the
-   Laya `main` bootstrap enrollment merge into protected `.github/main`.
+   If the ruleset has other targets or a single save is impossible, hold merges
+   to the branch. Add the branch to the product producer's ruleset first, then
+   immediately remove only that consumer from the bootstrap ruleset. Requiring
+   both workflows during this brief overlap fails closed. Never reverse the order.
+3. Read back the effective branch rules. Confirm that the product workflow is
+   the only required workflow and that strict `CI` still requires the expected
+   integration. Verify that review approval and code scanning are still required
+   and that the update, deletion and non-fast-forward rules remain in force.
+   Read back both rulesets. Confirm enforcement is active, bypass actors are
+   unchanged, and the only change to either ruleset's target repository scope
+   is the intended consumer removal if two saves were needed.
+4. Observe a fresh pull request run targeting the branch. Trigger it with a new
+   head commit or by closing and reopening the pull request. A job re-run reuses
+   the original workflow SHA. Confirm the product producer ran and the bootstrap
+   did not.
+5. Only after the ruleset readback and fresh run confirm the handover may the
+   enrollment change retiring the bootstrap entry merge.
 
 ### Documentation bootstrap qualification
 
