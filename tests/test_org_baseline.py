@@ -61,17 +61,23 @@ class CatalogTests(unittest.TestCase):
         entries = baseline.catalog(baseline.decode((ROOT / "actions/ci-org-baseline/enrollment.json").read_bytes()))
         runtime = baseline.decode((ROOT / "runtime-profiles/catalog.json").read_bytes())["assignments"]
         site = baseline.select(entries, current, identity, "dev")
-        self.assertEqual(site["branches"], ["dev", "main"])
-        self.assertEqual(baseline.select(entries, current, identity, "main"), site)
+        self.assertEqual(site["branches"], ["dev"])
         self.assertEqual((site["profile"], site["producer"]), ("documentation-bootstrap", "bootstrap"))
         self.assertEqual(site["review_policy"], {"kind": "qualified-team", "team_id": 20299307, "minimum_approvals": 1})
         self.assertEqual(runtime[current], {"profile": "node-24-astro-7", "status": "active"})
-        with self.assertRaises(ValueError):
-            baseline.select(entries, current, identity, "staging")
-        for branch in site["branches"]:
-            for name, repo_id in ((previous, identity), (current, identity + 1)):
-                with self.subTest(name=name, repo_id=repo_id, branch=branch), self.assertRaises(ValueError):
+        refusal = "^unknown or changed consumer identity/profile/base branch$"
+        for branch in ("main", "staging"):
+            with self.subTest(branch=branch), self.assertRaisesRegex(ValueError, refusal):
+                baseline.select(entries, current, identity, branch)
+        dual_site = {**site, "branches": ["dev", "main"]}
+        dual_entries = baseline.catalog({"schema_version": 2, "repositories": [dual_site]})
+        self.assertEqual(baseline.select(dual_entries, current, identity, "main"), dual_site)
+        for name, repo_id in ((previous, identity), (current, identity + 1)):
+            for branch in ("dev", "main"):
+                with self.subTest(name=name, repo_id=repo_id, branch=branch), self.assertRaisesRegex(ValueError, refusal):
                     baseline.select(entries, name, repo_id, branch)
+            with self.subTest(name=name, repo_id=repo_id, enrollment="dual-branch main"), self.assertRaisesRegex(ValueError, refusal):
+                baseline.select(dual_entries, name, repo_id, "main")
         self.assertNotIn(previous, runtime)
 
 
@@ -444,8 +450,9 @@ class EvidenceTests(unittest.TestCase):
                 baseline.catalog({"schema_version": 1, "repositories": [{**ENTRY, **change}]})
 
     def test_branch_enrollment_permits_main_only_when_centrally_declared(self):
+        entries = baseline.catalog({"schema_version": 1, "repositories": [ENTRY]})
         for branch in ("dev", "main"):
-            self.assertIs(baseline.select([ENTRY], ENTRY["repository"], ENTRY["repository_id"], branch), ENTRY)
+            self.assertIs(baseline.select(entries, ENTRY["repository"], ENTRY["repository_id"], branch), ENTRY)
         legacy = baseline.catalog({"schema_version": 1, "repositories": [{**ENTRY, "branches": ["dev"]}]})
         baseline.select(legacy, ENTRY["repository"], ENTRY["repository_id"], "dev")
         with self.assertRaisesRegex(ValueError, "unknown or changed"):
