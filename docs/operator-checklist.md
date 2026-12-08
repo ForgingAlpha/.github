@@ -380,8 +380,8 @@ update, deletion and non-fast-forward requirements throughout.
    the handed-over branch, confirm the product workflow is the only required
    workflow that produces `CI` and strict `CI` still requires the expected integration.
    Verify every other rule recorded in step 1 remains in force (code scanning applies
-   only where it was required before). Read back each changed ruleset and verify active
-   enforcement, the intended repository and branch targets for each, and unchanged
+   only where it was required before). Read back each changed ruleset and verify its intended enforcement
+   state (active where it must enforce; retired triggers disabled or removed), the intended repository and branch targets for each, and unchanged
    bypass actors. Confirm the product ruleset grants no bypass actors beyond
    those already authorized for the branch.
 4. Observe a fresh pull request run targeting the branch. Trigger it with a new

@@ -2067,7 +2067,7 @@ The organization-required entrypoint is
 [org-baseline.yml](.github/workflows/org-baseline.yml). Its trusted
 [enrollment catalog](actions/ci-org-baseline/enrollment.json) requires at least one
 entry. It retains `dev` for `ForgingAlpha/layaslearninglab-site` (repository ID
-`1420939261`) only as an uninvoked placeholder. If invoked on an application
+`1420939261`) only to keep the catalog non-empty. If invoked on an application
 tree, the documentation bootstrap fails closed. Laya `main` has no Organization
 Baseline enrollment, so a bootstrap invocation there fails with
 `unknown or changed consumer identity/profile/base branch`.
