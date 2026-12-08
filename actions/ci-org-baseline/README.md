@@ -281,9 +281,9 @@ The common job runs the following once, before product jobs, with exact head/bas
 5. Full workflow/composite inventory: actionlint and check_workflows.py always run for
    application profiles, including Markdown-only changes. Existing reviewed exceptions
    retain their owned validation; they cannot skip this complete check.
-6. Validate dependency coverage and update ownership. An admitted root Renovate
-   preset may be the sole updater. A legacy Dependabot inventory must cover its
-   surfaces with zero normal PR capacity. Either Dependabot filename alongside
+6. Validate dependency coverage and update ownership. Only `renovate-dev` may be
+   the sole updater. The legacy presets require a Dependabot inventory covering
+   their dependency surfaces with zero normal PR capacity. Either Dependabot filename alongside
    `renovate-dev` fails. Any explicit update policy must match the default branch.
 7. Pinned dependency-review Action with low severity and existing license policy and
    exact-artifact evidence validation. Add the scoped `workspace` input at

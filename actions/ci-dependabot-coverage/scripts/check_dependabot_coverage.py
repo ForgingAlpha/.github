@@ -17,7 +17,10 @@ import yaml
 
 # Use the ownership policy from the defining action checkout.
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "ci-update-ownership/scripts"))
-from validate_update_ownership import OwnershipError, admitted_preset, check_dev_updater, dependabot_config, load_json
+from validate_update_ownership import (
+    DEV_PRESET, OwnershipError, admitted_preset, dependabot_config, load_json,
+    validate_config_files, validate_dev_wrapper, validate_updater_selection,
+)
 
 IGNORED_DIRS = {
     ".git",
@@ -172,13 +175,8 @@ def detect_surfaces(root: Path) -> list[Surface]:
 def read_yaml_mapping(path: Path, errors: list[str]) -> dict[str, Any]:
     try:
         loaded = yaml.safe_load(path.read_text(encoding="utf-8"))
-    except FileNotFoundError:
-        errors.append(
-            f"{path}: Dependabot config was not found. "
-            "WHAT: .github/dependabot.yml is missing while dependency surfaces exist. "
-            "WHY: detected dependencies need update coverage or documented unmanaged status. "
-            "HOW: add .github/dependabot.yml from templates/dependabot/ or remove the dependency surface."
-        )
+    except OSError as exc:
+        errors.append(f"{path}: could not read Dependabot configuration: {exc}")
         return {}
     except yaml.YAMLError as exc:
         errors.append(
@@ -325,23 +323,24 @@ def surface_is_unmanaged(surface: Surface, unmanaged: list[UnmanagedSurface]) ->
 def validate(root: Path, config_path: Path) -> list[str]:
     errors: list[str] = []
     wrapper = root / "renovate.json"
-    preset = None
+    wrapper_config = {}
     if wrapper.is_file() and not wrapper.is_symlink():
         try:
-            preset = admitted_preset(load_json(wrapper))
+            wrapper_config = load_json(wrapper)
         except OwnershipError:
             pass  # An unreadable wrapper cannot establish coverage. Check Dependabot below.
+    preset = admitted_preset(wrapper_config)
     try:
         config_path = dependabot_config(root, config_path)
-        check_dev_updater(preset, config_path)
+        validate_updater_selection(preset, config_path)
+        if config_path is None and preset == DEV_PRESET:
+            validate_config_files(root, Path("renovate.json"))
+            validate_dev_wrapper(wrapper_config)
+            print(f"Renovate owns every dependency surface through {preset}.")
+            return []
     except OwnershipError as error:
         return [str(error)]
-    if config_path is None and preset:
-        print(f"Renovate owns every dependency surface through {preset}.")
-        return []
     surfaces = detect_surfaces(root)
-    if not surfaces:
-        return errors
 
     if config_path is None:
         for surface in surfaces:
@@ -349,8 +348,11 @@ def validate(root: Path, config_path: Path) -> list[str]:
                 f"{surface.path}: missing Dependabot coverage for {surface.ecosystem} at {surface.directory}. "
                 "WHAT: .github/dependabot.yml is missing while this dependency surface exists. "
                 "WHY: detected dependencies need update coverage or documented unmanaged status. "
-                "HOW: select an organization Renovate preset in renovate.json or add the required Dependabot coverage."
+                "HOW: add the required Dependabot coverage or enroll the repository in renovate-dev."
             )
+        return errors or ["Missing Dependabot configuration. Only a valid renovate-dev wrapper may omit it."]
+
+    if not surfaces:
         return errors
 
     config = read_yaml_mapping(config_path, errors)

@@ -118,18 +118,61 @@ class CheckDependabotCoverageTest(unittest.TestCase):
                     f"HOW: inspect missing-config handling; errors={errors!r}",
                 )
 
-    def test_renovate_only_requires_one_exact_organization_preset(self):
+    def test_only_valid_dev_wrappers_cover_surfaces_without_dependabot(self):
+        good = "local>ForgingAlpha/.github:renovate-dev"
         self.write_text("package.json", "{}")
-        for name in ("renovate-config", "renovate-weekly", "renovate-dev"):
-            self.write_text("renovate.json", json.dumps({"extends": ["local>ForgingAlpha/.github:" + name]}))
+        for options in ({}, {"$schema": "url", "enabled": False}, {"dependencyDashboardApproval": True}):
+            self.write_text("renovate.json", json.dumps({"extends": [good], **options}))
             with redirect_stdout(io.StringIO()) as output:
                 self.assertEqual(checker.main(["--root", str(self.root)]), 0)
             self.assertIn("Renovate owns every dependency surface", output.getvalue())
-        good = "local>ForgingAlpha/.github:renovate-dev"
         for raw in ("{", "[]", "{}", json.dumps({"extends": good}), json.dumps({"extends": [good, good]}),
                     json.dumps({"extends": ["local>Other/.github:renovate-dev"]})):
             self.write_text("renovate.json", raw)
             self.assertTrue(self.validate())
+        for options in ({"enabled": False, "ignorePaths": ["**"], "automerge": True},
+                        {"packageRules": []}, {"enabled": True}, {"dependencyDashboardApproval": 1}):
+            with self.subTest(options=options):
+                self.write_text("renovate.json", json.dumps({"extends": [good], **options}))
+                self.assertTrue(self.validate())
+
+    def test_renovate_only_rejects_competing_config_sources(self):
+        self.write_text("renovate.json", '{"extends":["local>ForgingAlpha/.github:renovate-dev"]}')
+        for path, content, diagnostic in ((".github/renovate.json5", "{}", "alternate Renovate"),
+                                          ("package.json", '{"renovate":{}}', "package.json renovate")):
+            with self.subTest(path=path):
+                extra = self.write_text(path, content)
+                errors = self.validate()
+                extra.unlink()
+                self.assertIn(diagnostic, " ".join(errors))
+
+    def test_missing_inventory_requires_dev_even_without_detected_surfaces(self):
+        self.assertTrue(self.validate())
+        for name in ("renovate-config", "renovate-weekly"):
+            for options in ({}, {"enabled": False, "ignorePaths": ["**"], "automerge": True}):
+                with self.subTest(name=name, options=options):
+                    wrapper = {"extends": ["local>ForgingAlpha/.github:" + name], **options}
+                    self.write_text("renovate.json", json.dumps(wrapper))
+                    self.assertIn("requires a Dependabot", " ".join(self.validate()))
+
+    def test_github_must_be_a_regular_directory(self):
+        self.write_text("renovate.json", '{"extends":["local>ForgingAlpha/.github:renovate-dev"]}')
+        directory = self.root / ".github"
+        for kind in ("dangling symlink", "directory symlink", "file"):
+            with self.subTest(kind=kind):
+                directory.unlink(missing_ok=True)
+                if kind == "file":
+                    directory.touch()
+                else:
+                    directory.symlink_to(self.root if kind == "directory symlink" else self.root / "missing")
+                self.assertEqual(self.validate(), [".github must be a regular directory"])
+
+    def test_unreadable_inventory_reports_the_path(self):
+        path = self.root / ".github/dependabot.yaml"
+        errors = []
+        self.assertEqual(checker.read_yaml_mapping(path, errors), {})
+        self.assertIn(str(path), errors[0])
+        self.assertIn("could not read Dependabot configuration", errors[0])
 
     def test_both_dependabot_spellings_conflict_with_dev_and_still_check_legacy_coverage(self):
         for suffix in ("yml", "yaml"):

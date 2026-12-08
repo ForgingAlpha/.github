@@ -351,17 +351,18 @@ For the central and weekly presets, retain the existing enrollment procedure.
   limits, runtime and first-party Action exclusions, and disabled Renovate
   `automerge` and `platformAutomerge`. Qualify a protected native merge request
   separately under REQ-024.
-- For each new maintained repository at setup and each existing repository at
-  cutover, verify in GitHub that the dependency graph, Dependabot alerts and
-  security updates are enabled. Confirm required CI detects exactly one update
-  owner for every dependency surface. An organization security
+- At setup and cutover, verify the dependency graph and Dependabot alerts are
+  enabled. For `renovate-dev`, verify the organization security configuration
+  disables Dependabot security updates and neither Dependabot YAML file exists.
+  Confirm required CI detects exactly one update owner for every dependency surface.
+- Outside `renovate-dev`, verify that Dependabot security updates are enabled. An organization security
   configuration can apply these settings to selected existing repositories.
   Setting a default for newly created repositories is a separate administrator
   decision. Check supported manifests on the protected default branch, the
   security PR target and the production route. Each local Dependabot block
   must set `open-pull-requests-limit: 0` and omit `target-branch`. Verify
   coverage for each ecosystem and directory, including documented exceptions.
-- When a new repository gains a package, image or externally versioned Action,
+- Outside `renovate-dev`, when a new repository gains a package, image or externally versioned Action,
   use the [enrollment templates](../templates/dependabot/README.md) to configure its ecosystems and manifest paths.
 - Runtime profile enrollment validates the exact central assignment and locked
   consumer projection. Do not claim automatic runtime projection writes until

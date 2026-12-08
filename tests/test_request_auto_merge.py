@@ -339,7 +339,7 @@ class RequestTests(unittest.TestCase):
         policy = {"ordinary_paths": ["src/**", "AcTions/**", "SyStEm/**", "Workflow-Templates/**"]}
         self.assertTrue(matches_ordinary_path(policy, "src/component/module.py"))
         for path in ("Src/component/module.py", "src/ReAdMe.Md", "src/component/aGeNtS.mD",
-                     "src/CoDeOwNeRs", "src/Renovate.JsOn", "src/GOVERNING-SOURCE-BINDINGS.JSON",
+                     "src/CoDeOwNeRs", "src/Renovate.JsOn", "src/Renovate-Dev.JsOn", "src/GOVERNING-SOURCE-BINDINGS.JSON",
                      "AcTions/script.py", "SyStEm/policy.json", "Workflow-Templates/ci.yml"):
             with self.subTest(path=path):
                 self.assertFalse(matches_ordinary_path(policy, path))

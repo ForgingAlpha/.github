@@ -160,15 +160,19 @@ class UpdateOwnershipTest(unittest.TestCase):
         with self.assertRaisesRegex(update_ownership.OwnershipError, "default branch"):
             update_ownership.validate_renovate(wrapper, "main")
 
-    def test_single_updater_and_optional_dependabot_through_action(self):
+    def test_preset_selects_required_or_forbidden_dependabot_through_action(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             (root / ".github").mkdir()
             for preset in update_ownership.ORG_PRESETS:
                 (root / "renovate.json").write_text(json.dumps({"extends": [preset]}))
                 single = self.run_owned_action(root, "dev")
-                self.assertEqual(single.returncode, 0, single.stderr)
-                self.assertIn("single updater", single.stdout)
+                if preset == update_ownership.DEV_PRESET:
+                    self.assertEqual(single.returncode, 0, single.stderr)
+                    self.assertIn("single updater", single.stdout)
+                else:
+                    self.assertNotEqual(single.returncode, 0)
+                    self.assertIn("requires a Dependabot", single.stderr)
                 for suffix in ("yml", "yaml"):
                     inventory = root / (".github/dependabot." + suffix)
                     inventory.write_text(yaml.safe_dump(self.dependabot))
@@ -187,6 +191,24 @@ class UpdateOwnershipTest(unittest.TestCase):
             self.assertEqual(self.run_owned_action(root, "dev").returncode, 0)
             policy.write_text(json.dumps(dict(self.policy, base_branch="main")))
             self.assertNotEqual(self.run_owned_action(root, "dev").returncode, 0)
+
+    def test_github_must_be_a_regular_directory_before_reading_policy(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "renovate.json").write_text(json.dumps({"extends": [update_ownership.DEV_PRESET]}))
+            github = root / ".github"
+            for kind in ("dangling symlink", "directory symlink", "file"):
+                with self.subTest(kind=kind):
+                    github.unlink(missing_ok=True)
+                    if kind == "file":
+                        github.touch()
+                    else:
+                        github.symlink_to(root if kind == "directory symlink" else root / "missing")
+                    with self.assertRaisesRegex(update_ownership.OwnershipError, r"^\.github must be a regular directory$"):
+                        update_ownership.validate_policy_file(github / "update-policy.json", "dev")
+                    result = self.run_owned_action(root, "dev")
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn(".github must be a regular directory", result.stderr)
 
     def test_optional_inventory_cannot_hide_an_ambiguous_or_unreadable_config(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -629,6 +651,20 @@ class UpdateOwnershipTest(unittest.TestCase):
             alternate.write_text("{}", encoding="utf-8")
             with self.assertRaisesRegex(update_ownership.OwnershipError, "alternate Renovate config files"):
                 update_ownership.validate_config_files(root, canonical)
+
+    def test_absolute_renovate_path_through_symlinked_repository_root(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / "repo"
+            root.mkdir()
+            alias = root.with_name("alias")
+            alias.symlink_to(root, target_is_directory=True)
+            canonical = alias / "renovate.json"
+            canonical.write_text(json.dumps(self.renovate))
+            update_ownership.validate_config_files(alias, canonical)
+            canonical.rename(root / "other.json")
+            canonical.symlink_to(root / "other.json")
+            with self.assertRaisesRegex(update_ownership.OwnershipError, "one regular file"):
+                update_ownership.validate_config_files(alias, canonical)
 
     def test_every_official_alternate_config_name_is_rejected(self):
         for relative in update_ownership.ALTERNATE_RENOVATE_CONFIGS:

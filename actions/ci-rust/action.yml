@@ -175,7 +175,7 @@ runs:
 
     - name: Setup Rust (${{ inputs.toolchain }})
       # Pinned to the SHA currently on dtolnay/rust-toolchain@stable at pin-time.
-      # Dependabot (see dependabot.yml) opens PRs when upstream advances.
+      # The repository's updater (Renovate or Dependabot) opens PRs when upstream advances.
       uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
       with:
         toolchain: ${{ inputs.toolchain }}

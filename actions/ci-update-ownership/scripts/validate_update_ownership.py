@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate Renovate ownership and any accompanying zero-capacity Dependabot inventory."""
+"""Validate Renovate ownership and the Dependabot inventory required by legacy presets."""
 
 from __future__ import annotations
 
@@ -83,6 +83,14 @@ def admitted_preset(config: dict[str, Any]) -> str | None:
     return next((preset for preset in ORG_PRESETS if config.get("extends") == [preset]), None)
 
 
+def validate_dev_wrapper(config: dict[str, Any]) -> None:
+    if set(config) - {"extends", "$schema", "enabled", "dependencyDashboardApproval"}:
+        raise OwnershipError("renovate-dev wrapper contains forbidden policy overrides")
+    if (not isinstance(config.get("$schema", ""), str) or config.get("enabled", False) is not False
+            or config.get("dependencyDashboardApproval", True) is not True):
+        raise OwnershipError("renovate-dev permits only a schema string, enabled: false and dependencyDashboardApproval: true")
+
+
 def validate_renovate(config: dict[str, Any], base: str) -> str:
     preset = admitted_preset(config)
     if not preset:
@@ -90,11 +98,7 @@ def validate_renovate(config: dict[str, Any], base: str) -> str:
     if preset == DEV_PRESET:
         if base != "dev":
             raise OwnershipError("renovate-dev requires dev as the repository default branch")
-        if set(config) - {"extends", "$schema", "enabled", "dependencyDashboardApproval"}:
-            raise OwnershipError("renovate-dev wrapper contains forbidden policy overrides")
-        if (not isinstance(config.get("$schema", ""), str) or config.get("enabled", False) is not False
-                or config.get("dependencyDashboardApproval", True) is not True):
-            raise OwnershipError("renovate-dev permits only a schema string, enabled: false and dependencyDashboardApproval: true")
+        validate_dev_wrapper(config)
         return preset
     unexpected = set(config) - ALLOWED_RENOVATE_KEYS - {"packageRules"}
     if unexpected:
@@ -135,7 +139,8 @@ def validate_default_branch(base: str, default_branch: str) -> None:
 
 def validate_config_files(repository_root: Path, canonical_path: Path) -> None:
     root = repository_root.resolve()
-    canonical = canonical_path if canonical_path.is_absolute() else root / canonical_path
+    canonical = (canonical_path.parent.resolve() / canonical_path.name
+                 if canonical_path.is_absolute() else root / canonical_path)
     if canonical != root / "renovate.json" or not canonical.is_file() or canonical.is_symlink():
         raise OwnershipError("canonical renovate.json must be one regular file at the repository root")
     alternates = [relative for relative in ALTERNATE_RENOVATE_CONFIGS if os.path.lexists(root / relative)]
@@ -324,8 +329,14 @@ def regular_file_present(path: Path) -> bool:
     return True
 
 
+def validate_github_directory(directory: Path) -> None:
+    if os.path.lexists(directory) and (directory.is_symlink() or not directory.is_dir()):
+        raise OwnershipError(".github must be a regular directory")
+
+
 def dependabot_config(root: Path, path: Path) -> Path | None:
     directory = root / ".github"
+    validate_github_directory(directory)
     names = ("dependabot.yml", "dependabot.yaml")
     if path.name not in names or path.parent.resolve() != directory.resolve():
         raise OwnershipError("Dependabot configuration must be .github/dependabot.yml or .github/dependabot.yaml")
@@ -335,13 +346,17 @@ def dependabot_config(root: Path, path: Path) -> Path | None:
     return present[0] if present else None
 
 
-def check_dev_updater(preset: str | None, dependabot: Path | None) -> None:
+def validate_updater_selection(preset: str | None, dependabot: Path | None) -> None:
     if preset == DEV_PRESET and dependabot is not None:
         raise OwnershipError(f"renovate-dev and {dependabot.name} select two updaters. "
                              f"Remove {dependabot} and keep Dependabot alerts enabled in repository settings")
+    if preset in (CENTRAL_PRESET, WEEKLY_PRESET) and dependabot is None:
+        raise OwnershipError(f"{preset} requires a Dependabot configuration with open-pull-requests-limit: 0")
 
 
 def validate_policy_file(path: Path, default_branch: str) -> None:
+    if path.parent.name == ".github":
+        validate_github_directory(path.parent)
     if not regular_file_present(path):
         return
     _owner, base, _profile = validate_policy(load_json(path))
@@ -383,7 +398,7 @@ def main() -> int:
         validate_config_files(args.repository_root, args.renovate)
         preset = validate_renovate(load_json(args.repository_root / args.renovate), base)
         dependabot = dependabot_config(args.repository_root, args.repository_root / args.dependabot)
-        check_dev_updater(preset, dependabot)
+        validate_updater_selection(preset, dependabot)
         ownership = "Renovate is the single updater"
         if dependabot is not None:
             validate_security_only_dependabot(load_yaml(dependabot))
