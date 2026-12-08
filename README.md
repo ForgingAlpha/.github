@@ -2065,18 +2065,17 @@ when applicable, the independently attested exact security patch.
 
 The organization-required entrypoint is
 [org-baseline.yml](.github/workflows/org-baseline.yml). Its trusted
-[enrollment](actions/ci-org-baseline/enrollment.json) selects the documentation
-bootstrap for `ForgingAlpha/layaslearninglab-site` (repository ID `1420939261`)
-on `dev` and `main`. It checks the complete document tree and requires the
-qualified review team. An application file causes the bootstrap check to fail.
-The site's Astro runtime assignment remains available for its application enrollment.
+[enrollment catalog](actions/ci-org-baseline/enrollment.json) requires at least one
+entry. It retains `dev` for `ForgingAlpha/layaslearninglab-site` (repository ID
+`1420939261`) only to keep the catalog non-empty. If invoked on an application
+tree, the documentation bootstrap fails closed. Laya `main` has no Organization
+Baseline enrollment, so a bootstrap invocation there fails with
+`unknown or changed consumer identity/profile/base branch`.
+See the [checklist for handing protection over to a product producer](docs/operator-checklist.md#retiring-a-documentation-bootstrap-branch-in-favor-of-a-product-producer).
 
 Qualify the exact combined checker and enrollment in a nonenforcing evaluation
-before merging the enrollment into shared `main`. A workflow already following
-shared `main` uses the enrolled source as soon as it merges. Keep the first
-promotion on hold until the protected `dev` README and target-`main` checks are
-qualified. Before admitting the website implementation, restore the full Astro
-product checks against the adopted README release instructions. Each transition
+before merging a new enrollment into shared `main`. A workflow already following
+shared `main` uses the enrolled source as soon as it merges. Each transition
 needs verified results on the affected branch and the existing human review.
 The defining `.github` repository is outside this consumer pilot. Its baseline
 workflow excludes source-repository jobs, whose names remain distinct from `CI`
@@ -2088,7 +2087,7 @@ The retained Q6 run used source `97a8a94c884f43c039278d117d0d9313d1465ec9`,
 where `baseline` reported `CI`. The current producer requires fresh target
 evidence. Protected main is active at the protected merge. Any consumer transition
 must reconcile both check identities and recovery, then qualify its exact target
-before reliance. No live selector or Q6 binding changes with this source proposal.
+before reliance. The protection operator manages the live ruleset selectors.
 
 The job checks out the defining workflow commit separately from the exact consumer
 PR head. It admits tracked, non-executable Markdown, `.gitignore` and three

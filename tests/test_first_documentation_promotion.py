@@ -25,8 +25,8 @@ class FirstDocumentationPromotion(unittest.TestCase):
         self.root = Path(temp.name)
         legacy = org.ENTRY | {"repository": "ForgingAlpha/example-docs-site", "repository_id": 73611}
         self.enterContext(patch.object(org, "ENTRY", legacy))
-        modern = {k: legacy[k] for k in ("repository", "repository_id", "branches", "profile")}
-        modern.update(producer="bootstrap", qualification_subject={"kind": "none"},
+        modern = {k: legacy[k] for k in ("repository", "repository_id", "profile")}
+        modern.update(branches=["dev", "main"], producer="bootstrap", qualification_subject={"kind": "none"},
                       release_route={"kind": "not-applicable"}, components=[],
                       review_policy={"kind": "qualified-team", "team_id": legacy["team_id"],
                                      "minimum_approvals": 1})
@@ -100,7 +100,7 @@ class FirstDocumentationPromotion(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "schema-2"):
             self.plan(org.ENTRY)
         denied = self.entry | {"branches": ["dev"]}
-        with self.assertRaisesRegex(ValueError, "enroll|unknown"):
+        with self.assertRaisesRegex(ValueError, "^unknown or changed consumer identity/profile/base branch$"):
             baseline.event_subject(self.f.root, self.f.event(), [denied])
         self.f.git("checkout", "-q", "--detach", self.legacy)
         self.f.head = self.legacy
