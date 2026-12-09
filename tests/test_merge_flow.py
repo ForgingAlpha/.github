@@ -141,6 +141,8 @@ print(json.dumps(result))
 
     def test_hotfix_names_and_development_targets(self):
         for route in ("direct", "staged"):
+            with self.subTest(route=route, target="staging"):
+                self.assertEqual(self.expect(False, route=route, target="staging", head="hotfix/x", verifier=0), [])
             with self.assertRaisesRegex(ValueError, "assigned release route"):
                 GUARD.operation(route, "main", "main", True)
             for head in ("feature/x", "hotfix", "hotfix/", "revert//x", "hotfix/x/", "Hotfix/x", "revert/x+y"):

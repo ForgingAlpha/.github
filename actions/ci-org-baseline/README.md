@@ -265,9 +265,11 @@ The common job runs the following once, before product jobs, with exact head/bas
 1. Identity, enrollment, complete tracked inventory, producer-conflict and applicable
    runtime data validation. Rust workspace metadata verification is a
    mandatory static-job obligation after admitted setup; no Cargo runs in admission.
-2. Schema-2 declared release-route admission below, with its separate exact security
-   projection carveout; no changed event is passed to that guard. Bootstrap remains
-   unchanged. Use the shared release decision on the trusted product declaration.
+2. Use the trusted product declaration and the shared release decision below for
+   schema-2 application admission, including the emergency route to main and the
+   exact security-projection exception. Pass the original event to the guard.
+   Documentation-bootstrap entries require
+   ordinary admission and reject both exceptions.
 3. Full source-truth policy script; full CODEOWNERS script for `codeowners`, or fresh
    complete effective-team rules for a qualified-team record. Team membership/bypass
    qualification remains external; a matching ID does not prove it.
@@ -417,12 +419,16 @@ its release additionally requires the owner's bound snapshot and active claim.
 Keep staging admission closed until that proof is qualified. Nonpersistent
 tasks can target dev in advance of launch. See [Uniform proposal targets](../../README.md#uniform-proposal-targets).
 
-The existing `security_patch.py verify-ci-admission` remains a separate exact
-machine-attested security-projection exception for main. It is not evidence of an
-ordinary staged promotion. For a same-repository non-ordinary main head, acceptance
-requires the unchanged verifier's complete proof; an unavailable verifier, permission
-or mismatched attestation fails. A staged dev-to-main ordinary shortcut does not fall
-through to an exemption based on branch name or CI success. No broadened security
+On direct and staged application routes, same-repository `hotfix/<slug>` and
+`revert/<slug>` heads into `main` skip the security verifier. Admission and
+finalization still verify the open PR's repository identities, refs and commits
+and the current protected `main` tip.
+
+Other same-repository nonpersistent heads into `main` require the complete
+machine-attested proof from `security_patch.py verify-ci-admission`. If the verifier,
+its permissions or the matching attestation is missing, admission fails. A staged
+dev-to-main ordinary shortcut does not fall through to an exemption based on
+branch name or CI success. No broadened security
 policy, new credentials, security enrollment or migration is introduced. Consumers
 whose security pipeline is bound to local CI remain excluded from central-product
 activation even though this admission carveout is preserved in source.

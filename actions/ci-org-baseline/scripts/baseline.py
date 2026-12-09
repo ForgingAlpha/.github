@@ -444,6 +444,8 @@ def prove_pr(api, event, entry):
         # metadata or product command can select the release path.
         route = merge_flow().assigned_route(entry["repository_id"])
         op = merge_flow().operation(route, pr["base"]["ref"], head_ref, same_repository=True)
+        if entry["profile"] == "documentation-bootstrap":
+            require(op in {"task", "promotion"}, "documentation bootstrap requires ordinary admission")
         if op in {"promotion", "snapshot", "hotfix"}:
             merge_flow().verify_tip(branch, pr["base"]["ref"], pr["base"]["sha"])
         if op in {"promotion", "snapshot"}:
@@ -452,8 +454,6 @@ def prove_pr(api, event, entry):
             merge_flow().verify_tip(source_tip, source_ref, pr["head"]["sha"])
             if route == "staged":
                 merge_flow().require_release_claim()
-        if op == "verify-projection":
-            require(entry["profile"] != "documentation-bootstrap", "documentation bootstrap requires ordinary admission")
     return pr["base"]["ref"], pr["base"]["sha"], pr["head"]["sha"]
 
 
