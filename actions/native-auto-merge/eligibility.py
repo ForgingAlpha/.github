@@ -1,4 +1,4 @@
-"""Positive admission for a single qualified PR, independently of who woke the job."""
+"""Classify a PR when reconciling a historical native merge."""
 
 from pathlib import Path
 import sys
@@ -12,28 +12,23 @@ import security_patch as security
 from enrollment import SHA, matches_ordinary_path, positive, require
 
 
-def verify_eligible(api, repository, pull, policy):
-    require(pull["state"] == "open" and pull["draft"] is False, "PR is not open and ready")
-    return classify_change(api, repository, pull, policy)
-
-
 def classify_change(api, repository, pull, policy):
-    """Classify the same change for open admission and after a confirmed merge."""
+    """Match the recorded change against its protected source policy."""
     base, head = pull["base"], pull["head"]
     for side in (base, head):
         require(side["repo"]["full_name"] == repository and side["repo"]["id"] == policy["repository_id"]
-                and SHA.fullmatch(side["sha"]), "PR is not bound to this enrolled repository and revision")
+                and SHA.fullmatch(side["sha"]), "PR is not bound to the recorded repository and revision")
     require(positive(pull["number"]) and base["ref"] == policy["branch"] and head["ref"] not in routes.PERSISTENT,
-            "PR is not a task on the enrolled target")
+            "PR is not a task on the recorded target")
     require(not head["ref"].startswith(("security/dependabot-", "security-projection/")), "security projections require personal human merge")
     actor = pull["user"]
     require(positive(actor["id"]), "unknown PR author")
     dependabot = actor["id"] == 49699333
-    # Even an attested source cannot request native auto-merge on a production hotfix route.
+    # Production hotfixes require a personal merge even on a classified source.
     if not dependabot or (base["ref"] == "main" and routes.HOTFIX_REF.fullmatch(head["ref"])):
         route = routes.assigned_route(policy["repository_id"])
         require(routes.operation(route, base["ref"], head["ref"], True) == "task",
-                "only ordinary task routes may request native auto-merge")
+                "historical native merge requires an ordinary task route")
     if dependabot:
         require(policy["security_sources"] and actor["type"] == "Bot" and actor["login"] == "dependabot[bot]",
                 "Dependabot source route is not qualified")

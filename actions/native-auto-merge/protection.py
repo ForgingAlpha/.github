@@ -50,7 +50,7 @@ def snapshot(api, repo, branch, effective):
                 if checks == [{"context": "CI", "integration_id": security.TRUSTED_CI_APP_ID}]:
                     mode = "pull_request"  # Owner must independently qualify this human-only quality override.
             require(not actors or mode and all(a["actor_type"] == "OrganizationAdmin" and a["bypass_mode"] == mode
-                                               for a in actors), "visible bypass on an enrolled protection rule")
+                                               for a in actors), "visible bypass outside the native merge protection policy")
 
         updated = utc_time(detail["updated_at"])
         newest = max(newest, updated) if newest else updated
