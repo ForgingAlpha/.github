@@ -330,15 +330,18 @@ These additional steps apply only when the classified source merges into dev.
 - Verify normal release ages, separate majors and Tuesday batch creation. Check that
   updates to GitHub Action and reusable workflow references automerge into `dev`
   after 3 days (30 for majors). Container images used in workflows follow the
-  image rules. Check that each package replacement waits for review in a separate PR.
+  README release-age and batching table, plus the REQ-018 Rust exception,
+  not the 3-day Action rule. Check that each package replacement waits for review
+  in a separate PR.
   Open dev PRs may rebase after the window.
   Use `"dependencyDashboardApproval": true` to hold only new routine proposals.
   Set `"enabled": false` to stop all Renovate updates, including security automerge. To freeze
   production, hold the promotion to `main`. Review dependencies, CodeQL, Copilot
   and the release browser matrix on that PR. Workers Builds deploys only `main`.
-- On a `renovate-dev` repository, confirm Renovate opens a separate PR for a digest
-  refresh on an exact-tag `rust` image in a workflow `container:` and automerges
-  it into `dev` once required checks pass, without the 3-day hold.
+- When a `renovate-dev` repository references an exact-tag `rust` image (Dockerfile
+  `FROM`, Compose `image:` or workflow `container:`), confirm Renovate opens a
+  separate PR for a digest refresh and automerges it into `dev` once required
+  checks pass, without the 3-day hold; otherwise record not applicable.
 
 For the central and weekly presets, retain the existing enrollment procedure.
 

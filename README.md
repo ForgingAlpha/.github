@@ -416,7 +416,8 @@ The central and weekly presets disable both `automerge` and `platformAutomerge`.
 Only `renovate-dev` enables `automerge`, for eligible PRs into `dev` including
 separate majors. Updates to GitHub Action and reusable workflow references automerge
 into `dev` after a minimum release age of 3 days (30 days for majors). Container
-images used in workflows follow the image rules, including the REQ-018 exception.
+images used in workflows follow the release ages and batching in the table above,
+plus the REQ-018 Rust exception, not the 3-day Action rule.
 Each package replacement waits for review in a separate
 PR with automerge disabled. Renovate calls the PR merge API for a merge commit.
 All three presets keep `platformAutomerge` disabled. Shared
@@ -665,8 +666,8 @@ While the REQ-011 Rust exception is in effect, repositories that inherit
 exclude all Renovate updates from the `rust-version` datasource, including
 ranges and moving channels such as `stable`. Sources include
 Renovate-supported GitHub Actions toolchain inputs, `rust-toolchain`,
-`rust-toolchain.toml`, Rust entries in asdf `.tool-versions` and proto
-`.prototools`, and Renovate's own Rust tool constraints.
+`rust-toolchain.toml`, Rust entries in asdf `.tool-versions`
+and proto `.prototools`.
 For Dockerfile, Compose and GitHub Actions references to the official Docker Hub
 `rust` image or `rustlang/rust`, including their `mirror.gcr.io/` and
 `public.ecr.aws/docker/` mirror forms, Renovate MAY pin or refresh a digest
