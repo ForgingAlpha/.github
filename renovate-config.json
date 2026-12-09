@@ -56,6 +56,22 @@
       "updateNotScheduled": false
     },
     {
+      "description": "Keep GitHub Actions Rust toolchain inputs owned by the central CI enrollment",
+      "matchManagers": ["github-actions"],
+      "matchDepTypes": ["uses-with"],
+      "matchDatasources": ["rust-version"],
+      "matchUpdateTypes": ["major", "minor", "patch"],
+      "enabled": false
+    },
+    {
+      "description": "Keep Rust compiler container images paired with the central CI enrollment; digest refreshes of the pinned tag stay automatic",
+      "matchManagers": ["dockerfile", "docker-compose"],
+      "matchDatasources": ["docker"],
+      "matchPackageNames": ["/^(?:(?:docker\\.io|index\\.docker\\.io)\\/)?(?:library\\/)?rust$/"],
+      "matchUpdateTypes": ["major", "minor", "patch"],
+      "enabled": false
+    },
+    {
       "description": "Keep Node engine declarations owned by central runtime profiles",
       "matchManagers": ["npm"],
       "matchDepTypes": ["engines"],

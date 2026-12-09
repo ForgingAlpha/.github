@@ -283,6 +283,31 @@ class UpdateOwnershipTest(unittest.TestCase):
                 with self.assertRaises(update_ownership.OwnershipError):
                     update_ownership.validate_central_preset(changed)
 
+    def test_central_preset_requires_scoped_rust_compiler_exclusions(self):
+        valid = update_ownership.load_json(PRESET)
+        for datasource, altered_scope in (
+            ("rust-version", {"matchDepTypes": ["action"]}),
+            ("docker", {"matchPackageNames": ["/rust$/"]}),
+        ):
+            index = next(i for i, rule in enumerate(valid["packageRules"])
+                         if rule.get("matchDatasources") == [datasource])
+            missing = copy.deepcopy(valid)
+            del missing["packageRules"][index]
+            with self.subTest(datasource=datasource), self.assertRaisesRegex(
+                update_ownership.OwnershipError, "missing required rules"
+            ):
+                update_ownership.validate_central_preset(missing)
+
+            for change in (
+                altered_scope, {"enabled": True},
+                {"matchUpdateTypes": ["major", "minor", "patch", "digest"]},
+            ):
+                with self.subTest(datasource=datasource, change=change):
+                    changed = copy.deepcopy(valid)
+                    changed["packageRules"][index].update(change)
+                    with self.assertRaises(update_ownership.OwnershipError):
+                        update_ownership.validate_central_preset(changed)
+
     def test_central_preset_permits_proposals_with_merging_disabled(self):
         config = update_ownership.load_json(PRESET)
         self.assertIs(config["automerge"], False)
