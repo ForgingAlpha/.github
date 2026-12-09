@@ -100,11 +100,11 @@ def is_dev_review(rule, detail, team_id):
     if detail["name"] != DEV_REVIEW:
         baseline.require(not names_team, "unexpected organization ruleset requires the designated team")
         return False
-    if "conditions" in detail:
-        conditions = detail["conditions"]
-        baseline.require(isinstance(conditions, dict) and set(conditions) == {"ref_name", "repository_name"}
-                         and conditions["ref_name"] == {"include": ["refs/heads/dev"], "exclude": []},
-                         "dev-human-review must target only refs/heads/dev in all repositories")
+    conditions = detail.get("conditions")
+    baseline.require(isinstance(conditions, dict) and conditions.keys() <= {"ref_name", "repository_name"}
+                     and conditions.get("ref_name") == {"include": ["refs/heads/dev"], "exclude": []},
+                     "expected dev-only ref_name and optional repository_name conditions on dev-human-review")
+    if "repository_name" in conditions:
         repos = conditions["repository_name"]
         baseline.require(isinstance(repos, dict) and repos.get("include") == ["~ALL"]
                          and repos.get("exclude", []) == [], "dev-human-review must include all repositories")

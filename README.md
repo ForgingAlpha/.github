@@ -827,23 +827,30 @@ protected `dev` base. Every required check on the current revision and base, inc
   `forgingalpha-agent-credential` for an agent-run merge into `dev` only for a security PR
   authored by `dependabot[bot]` from a same-repository `dependabot/**` head. Verify its
   security source and applicable REQ-013 proofs. The agent App SHALL refuse every other PR
-  and every other base, including `main` and `staging`. GitHub cannot scope an App's
-  ruleset bypass by PR author. The merge procedure and required checks enforce this limit.
-  Executor to be confirmed by Foundry; this PR defines the rule and the verifier.
+  and every other base, including `main` and `staging`. Only the merge procedure enforces
+  this limit; GitHub rulesets and required checks cannot. Until Foundry's executor is
+  qualified, the agent App merges nothing into `dev`. Audit the agent App's merges into
+  `dev`. Leo investigates any merge whose PR author is not `dependabot[bot]` as a violation.
 
 Leo SHALL create two active organization branch rulesets once for all repositories
 (`~ALL`), targeting only `refs/heads/dev`. Copy the rules and existing actors from
 `25795345` to `dev-human-review` and from `25795380` to `dev-update-authority`.
 Grant **For pull requests only** bypass on each to exactly two Apps, Mend Renovate
-and `forgingalpha-agent-credential`. Leo SHALL verify and record the agent App ID at cutover.
-Verify the effective rules on a repository with `dev` and one without it before removing
-only `refs/heads/dev` from both originals. The originals retain their `staging` and `main` coverage.
+and `forgingalpha-agent-credential`. Leo SHALL verify overlap on a repository with `dev`,
+check coverage on one without it, and verify and record both new ruleset IDs and bypass lists,
+including both App IDs and modes. Only then SHALL Leo merge `.github` PR #149.
+Observe one passing required `verify-team-review` run on a pilot `dev` PR using the
+merged verifier before removing only `refs/heads/dev` from `25795345` and `25795380`.
+The new verifier refuses `dev` when only `25795345` is present. Trimming first blocks
+pilot `dev` PRs because the pre-#149 verifier on `main` requires `25795345`.
+The originals retain their `staging` and `main` coverage.
 
 Neither App may bypass thread resolution, CI, required workflows, scanning or branch safety.
 Keep those protections in separate rulesets, including `18680561`, `29025418` and `14931744`.
 Under `renovate-branch-integrity`, only Mend Renovate and organization admins MAY create or
 update `renovate/**`. Fix a broken update in a separate human-reviewed PR to `dev` and let
-Renovate rebase. GitHub native auto-merge and merge queues SHALL stay disabled everywhere.
+Renovate rebase. GitHub native auto-merge and merge queues SHALL be disabled everywhere.
+At cutover, Leo SHALL check `allow_auto_merge` in every repository and turn it off wherever enabled.
 
 Every other protected merge SHALL require exact current-head approval from an authorized
 human and a human merge. Every change to `main` requires a PR that Leo reviews and merges.
@@ -1020,7 +1027,7 @@ Every change to `main` requires a PR that Leo reviews and merges.
 | Commercial application designated for paid production | Task to `dev`, fixed reviewed release candidate to protected `staging`, then same-repository protected `staging` to protected `main`. |
 | Main-only shared tooling | Nonpersistent task to protected `main`. |
 
-The emergency exception operates under control-plane ASR-AUTH-005 as amended by the production hotfix route.
+The emergency exception operates under ASR-AUTH-005 as amended by the production hotfix route.
 On direct and staged routes, where the repository's adopted release route permits it,
 the `forgingalpha-agent-credential` GitHub App SHALL author the PR to `main`
 from a same-repository `hotfix/<slug>` or `revert/<slug>` branch.
@@ -1238,10 +1245,11 @@ or change a hosted branch or environment.
 
 Ordinary task branches can target dev on a development, direct or staged route.
 Renovate merges its eligible updates and the agent App merges eligible Dependabot
-security fixes only into protected dev under REQ-024. The main-only shared repositories
-(control-plane, .github and ci) accept task PRs against main. Leo reviews and merges each one. A direct site
-release binds the current same-repository dev commit and the current protected
-main base. Staging is reserved for products assigned the staged route in `routes.json`.
+security fixes only into protected dev under REQ-024. The governance repository, `.github`
+and a private shared-tooling repository follow the main-only route. Leo reviews and
+merges each task PR against main. A direct site release binds the current same-repository
+dev commit and the current protected main base. Staging is reserved for products
+assigned the staged route in `routes.json`.
 A staged application refuses an ordinary dev-to-main shortcut even if staging
 is missing. Its release owner freezes the integrated dev revision, checks the
 whole batch and binds the nonpersistent promotion task, active release and
@@ -1838,7 +1846,7 @@ and refactoring before integration. In a `renovate-dev` repository, the change
 owner fulfills the whole-unit review duty for Mend Renovate's dependency PRs
 into `dev` at the `dev` to `main` promotion PR under REQ-014 and REQ-024.
 The release owner accounts for batch identity, composition and reconciliation.
-Both owners follow the shared control-plane's exploration procedure, including
+Both owners follow the organization's exploration procedure, including
 its disposable-code duty. A bot PR or passing CI alone cannot fulfill these duties.
 
 The dev preset targets only `dev`. Weekly presets target the observed default.

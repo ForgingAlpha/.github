@@ -663,8 +663,11 @@ separately from the caller revision. [Actions job context](https://docs.github.c
 On `main` and `staging` the verifier requires organization rule `25795345`.
 On `dev` it requires one active ForgingAlpha branch ruleset named `dev-human-review`.
 During cutover the original may also apply. The verifier checks both team rules during
-overlap and records their IDs. When GitHub returns conditions, the new ruleset must
-select all repositories and only `refs/heads/dev` with no exclusions. Each accepted
+overlap and records their IDs. The new ruleset's `ref_name` must include only
+`refs/heads/dev` with no exclusions. The only other accepted condition is
+`repository_name`, which must include only `~ALL` with no exclusions when present.
+GitHub can omit the repository selector from repository-level responses. Leo verifies
+all-repositories coverage in the organization ruleset settings at cutover. Each accepted
 rule must require stale-review dismissal, at least one approval from the PR
 review rule, and at least one approval from team `20299307` using
 the canonical file list `["*"]`. Later exclusions can remove paths from a

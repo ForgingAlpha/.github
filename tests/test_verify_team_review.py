@@ -85,8 +85,7 @@ class TeamReviewTests(unittest.TestCase):
     def review_ruleset(self, identity, name, actors):
         detail = {"id": identity, "source_type": "Organization", "source": "ForgingAlpha", "target": "branch",
                   "enforcement": "active", "name": name, "bypass_actors": actors,
-                  "conditions": {"repository_name": {"include": ["~ALL"], "exclude": []},
-                                 "ref_name": {"include": ["refs/heads/dev"], "exclude": []}}}
+                  "conditions": {"ref_name": {"include": ["refs/heads/dev"], "exclude": []}}}
         self.responses[f"{self.prefix}/rulesets/{identity}?includes_parents=true"] = detail
         return detail
 
@@ -239,18 +238,29 @@ class TeamReviewTests(unittest.TestCase):
             with self.subTest(rows=rows), patch.dict(self.responses, {self.rules_path: rows}):
                 self.refused()
 
+    def test_repository_ruleset_detail_with_only_ref_name(self):
+        del self.dev["bypass_actors"]
+        self.assertEqual(set(self.dev["conditions"]), {"ref_name"})
+        self.assertEqual(self.run_entry()["ruleset_ids"], [42])
+
     def test_dev_ruleset_conditions(self):
         conditions = self.dev["conditions"]
-        for invalid in (None, {}, {"ref_name": conditions["ref_name"]},
+        all_repos = {"include": ["~ALL"], "exclude": []}
+        with patch.dict(conditions, repository_name=all_repos):
+            self.assertEqual(self.run_entry()["ruleset_ids"], [42])
+        for invalid in (None, {}, {"repository_name": all_repos},
                         dict(conditions, ref_name={"include": ["refs/heads/dev", "refs/heads/main"], "exclude": []}),
                         dict(conditions, ref_name={"include": ["refs/heads/dev"], "exclude": ["refs/heads/dev"]}),
+                        dict(conditions, ref_name={"include": ["refs/heads/dev"]}),
+                        dict(conditions, repository_name=None),
                         dict(conditions, repository_name={"include": ["example"], "exclude": []}),
                         dict(conditions, repository_name={"include": ["~ALL"], "exclude": ["example"]}),
-                        dict(conditions, repository_id={"repository_ids": [ID]})):
+                        dict(conditions, repository_id={"repository_ids": [ID]}),
+                        dict(conditions, repository_name=all_repos, repository_id={"repository_ids": [ID]})):
             with self.subTest(conditions=invalid), patch.dict(self.dev, conditions=invalid):
                 self.refused()
         del self.dev["conditions"]
-        self.assertEqual(self.run_entry()["ruleset_ids"], [42])
+        self.refused()
 
     def test_dev_ruleset_name_source_and_active_identity(self):
         for overrides in ({"name": "another-review"}, {"name": ""}, {"id": 44}, {"source": "Other"},
