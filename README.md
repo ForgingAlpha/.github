@@ -392,7 +392,7 @@ Renovate SHALL evaluate normal updates daily and use these minimum release ages.
 | --- | --- | --- |
 | Patch | 3 days | Weekly batch |
 | Minor | 7 days | Weekly batch |
-| Refresh of an existing digest | No semantic release cooldown | Weekly batch, except for exact Rust compiler images under REQ-018 |
+| Refresh of an existing digest | No semantic release cooldown | Weekly batch. Exact-tag Rust compiler image refreshes under REQ-018 get a separate PR, eligible any day with no minimum release age. |
 | Major | 30 days | Separate PR per upgrade, eligible any day |
 
 Renovate SHALL group eligible weekly updates on one branch per repository and
@@ -414,8 +414,10 @@ REQ-027, including its prior route during migration. Runtime and tool proposals
 retain their required locks and integrity checks. Each proposal follows REQ-024.
 The central and weekly presets disable both `automerge` and `platformAutomerge`.
 Only `renovate-dev` enables `automerge`, for eligible PRs into `dev` including
-separate majors. GitHub Actions updates automerge into `dev` after a minimum release
-age of 3 days (30 days for majors). Each package replacement waits for review in a separate
+separate majors. Updates to GitHub Action and reusable workflow references automerge
+into `dev` after a minimum release age of 3 days (30 days for majors). Container
+images used in workflows follow the image rules, including the REQ-018 exception.
+Each package replacement waits for review in a separate
 PR with automerge disabled. Renovate calls the PR merge API for a merge commit.
 All three presets keep `platformAutomerge` disabled. Shared
 automation becomes active on protected `main` after its complete gates pass.
@@ -1888,7 +1890,8 @@ release age. Both `renovate-weekly` and `renovate-dev` inherit these rules.
 
 The preset implements [REQ-012](#req-012---normal-update-cooldown).
 Renovate groups eligible patches, minors and digest refreshes across managers
-on the stable `weekly-dependencies` branch. Major updates remain independent
+on the stable `weekly-dependencies` branch, except for the exact-tag Rust image
+refreshes above. Major updates remain independent
 and can be proposed any day once they reach 30 days. A weekly-preset consumer can split one
 dependency for independent testing or rollback through a reviewed `packageRules` entry. Its
 `description` records the reason, `matchManagers` and `matchPackageNames` each

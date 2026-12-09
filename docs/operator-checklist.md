@@ -327,12 +327,17 @@ These additional steps apply only when the classified source merges into dev.
   on a current base with resolved threads, green `CI` and every required workflow.
   Confirm no bypass on quality, scanning or branch-safety rules.
 - Verify normal release ages, separate majors and Tuesday batch creation. Check that
-  GitHub Actions updates automerge into `dev` after 3 days (30 for majors) and each package
-  replacement waits for review in a separate PR. Open dev PRs may rebase after the window.
+  updates to GitHub Action and reusable workflow references automerge into `dev`
+  after 3 days (30 for majors). Container images used in workflows follow the
+  image rules. Check that each package replacement waits for review in a separate PR.
+  Open dev PRs may rebase after the window.
   Use `"dependencyDashboardApproval": true` to hold only new routine proposals.
   Set `"enabled": false` to stop all Renovate updates, including security automerge. To freeze
   production, hold the promotion to `main`. Review dependencies, CodeQL, Copilot
   and the release browser matrix on that PR. Workers Builds deploys only `main`.
+- On a `renovate-dev` repository, confirm Renovate opens a separate PR for a digest
+  refresh on an exact-tag `rust` image in a workflow `container:` and automerges
+  it into `dev` once required checks pass, without the 3-day hold.
 
 For the central and weekly presets, retain the existing enrollment procedure.
 
