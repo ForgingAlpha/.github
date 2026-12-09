@@ -31,7 +31,7 @@ STATE = """query($id:ID!) { node(id:$id) { ... on PullRequest {
 def live_rules(api, repo, policy):
     branch = policy["branch"]
     rows = effective_rules(api, repo, branch)
-    verify_rule(rows, branch)
+    verify_rule(rows, branch, repo, lambda path: api.get(path, fresh=True), allow_enrolled=False)
     require(not any(r["type"] == "merge_queue" for r in rows), "merge queues require a different route")
     matches = []
     required_ci = False

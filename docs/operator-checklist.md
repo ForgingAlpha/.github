@@ -297,21 +297,28 @@ These additional steps apply only when the classified source merges into dev.
 
 ## Dependency Proposal Enrollment
 
-- Enroll `alphaapps-site`, `analyzingalpha-site`, `turnkeyleads-site` and
-  `layaslearninglab-site` on their protected default `dev`. In each repository,
+- The eligible sites are `alphaapps-site`, `analyzingalpha-site`, `turnkeyleads-site` and
+  `layaslearninglab-site`. Enroll one at a time on its protected default `dev`. In each repository,
   use the one-line root wrapper `{ "extends": ["local>ForgingAlpha/.github:renovate-dev"] }`.
   Keep any runtime profile assignment in `.github/update-policy.json` and
   verify its base is `dev`. Remove the Dependabot YAML and retain alerts and the dependency graph.
   Keep Dependabot security updates enabled until a hosted run shows Renovate opening a
   lockfile-only PR for a transitive npm alert.
   Verify Mend can read Dependabot alerts and opens a security PR without a release age.
-- Qualify the team verifier before trimming the old rules. Create the org-wide
-  `dev-human-review` and `dev-update-authority` rulesets on `dev` from
-  `25795345` and `25795380` respectively. Preserve existing protections and
-  add Mend Renovate (App ID `2740`) with **for pull requests only** on both
-  twins. Record the assigned IDs. Verify team `20299307` and its all-files
-  requirement during overlap, then remove only `dev` from the original rulesets.
-  Verify the original rules still cover `main` and `staging` with no Renovate bypass.
+- Leo makes the ruleset changes. Grant the bypass per repository, never organization-wide.
+  Until Leo approves more, the explicit list may contain at most the four sites above.
+  Add each site only after its enrollment PR merges and its prerequisites are verified.
+- Copy the protections from review rule `25795345` and update rule `25795380` to dev-only twins.
+  Include only the list in `dev-human-review-enrolled` and `dev-update-authority-enrolled`.
+  Preserve the original actors and add Mend Renovate (App ID `2740`) **for pull requests only**.
+  In `dev-human-review-other` and `dev-update-authority-other`, target all repositories
+  excluding the list and keep only the original actors, with no Renovate bypass.
+  Record all four IDs. Update both enrolled include lists and both other exclude lists together.
+- Qualify the team verifier while both originals still cover `dev`. Inspect effective rules on
+  one enrolled and one unenrolled repository. Each must show both originals and exactly its
+  own review and update twins. Verify team `20299307` covers all files. Inspect the repository
+  selectors and full bypass lists on all four twins. Then remove only `refs/heads/dev` from `25795345` and
+  `25795380`. Verify both originals still cover `main` and `staging` with no Renovate bypass.
 - Verify `renovate-branch-integrity` permits only Renovate and organization
   admins to create or update `renovate/**`. Resolve a broken bump through a
   separate human-reviewed fix PR into `dev`, then let Renovate rebase. Check a

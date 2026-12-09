@@ -132,7 +132,8 @@ def collect(api, repository, pull, policy):
             "head is reused or its PR association cannot be proved")
     rules = [row for page in api.pages(f"repos/{repository}/rules/branches/{branch}?per_page=100",
                                        fresh=True) for row in page]
-    minimum_by_rule = verify_team_review.verify_rule(rules, branch)
+    minimum_by_rule = verify_team_review.verify_rule(rules, branch, repository, lambda path: api.get(path, fresh=True),
+                                                     allow_enrolled=pull.get("auto_merge") is None)
     team = api.get(TEAM_PATH, fresh=True)
     require(team["id"] == team_id and team["organization"]["login"] == "ForgingAlpha", "team identity changed")
     members = {row["id"]: row["login"] for page in api.pages(TEAM_PATH + "/members?per_page=100", fresh=True)

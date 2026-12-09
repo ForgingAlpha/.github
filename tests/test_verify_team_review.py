@@ -70,8 +70,18 @@ class TeamReviewTests(unittest.TestCase):
         self.branch = {"name": "dev", "protected": True, "commit": {"sha": BASE}}
         self.responses = {self.prefix: REPO.copy(), self.prefix + "/pulls/42": self.live_pr,
                           self.prefix + "/branches/dev": self.branch, self.merge_path: self.merge, self.rules_path: [self.rule]}
+        self.enrolled = self.review_ruleset(42, "dev-human-review-enrolled",
+                                            [{"actor_type": "Integration", "actor_id": 2740, "bypass_mode": "pull_request"}])
+        self.review_ruleset(43, "thread-resolution", [])
+        self.other = self.review_ruleset(44, "dev-human-review-other", [])
         self.links = {}
         self.calls = []
+
+    def review_ruleset(self, identity, name, actors):
+        detail = {"id": identity, "source_type": "Organization", "source": "ForgingAlpha", "target": "branch",
+                  "enforcement": "active", "name": name, "bypass_actors": actors}
+        self.responses[f"{self.prefix}/rulesets/{identity}?includes_parents=true"] = detail
+        return detail
 
     def open_response(self, request, timeout):
         url = urlsplit(request.full_url)
@@ -208,15 +218,40 @@ class TeamReviewTests(unittest.TestCase):
     def test_dev_twin_overlap_and_cutover_with_unrelated_pr_rules(self):
         twin = dict(self.rule, ruleset_id=42)
         threads = dict(self.rule, ruleset_id=43, parameters={"required_reviewers": [], "required_approving_review_count": 0})
-        for rows in ([self.rule], [twin, self.rule], [twin]):
+        other = dict(self.rule, ruleset_id=44)
+        for rows in ([self.rule], [twin, self.rule], [twin], [self.rule, other], [other]):
             with self.subTest(rows=rows), patch.dict(self.responses, {self.rules_path: [threads, *rows]}):
                 self.assertEqual(self.run_entry()["ruleset_ids"], sorted(r["ruleset_id"] for r in rows))
         weak = dict(twin, parameters=dict(twin["parameters"], dismiss_stale_reviews_on_push=False))
-        for rows in ([self.rule, weak], [twin, twin], [twin, dict(twin, ruleset_id=44)],
+        for rows in ([self.rule, weak], [twin, twin], [twin, other], [self.rule, twin, other],
                      [twin, dict(twin, ruleset_source=None)], [self.rule, dict(twin, ruleset_source_type=None)],
                      [threads], [dict(twin, ruleset_source="Other")], [dict(twin, ruleset_source_type="Repository")]):
             with self.subTest(rows=rows), patch.dict(self.responses, {self.rules_path: rows}):
                 self.refused()
+
+    def test_dev_twin_checks_name_source_and_active_ruleset_identity(self):
+        twin = dict(self.rule, ruleset_id=42)
+        for overrides in ({"name": "dev-human-review"}, {"name": "another-review"}, {"name": ""},
+                          {"id": 44}, {"source": "Other"}, {"source_type": "Repository"},
+                          {"enforcement": "evaluate"}, {"target": "tag"}):
+            for rows in ([twin], [self.rule, twin]):
+                with self.subTest(overrides=overrides, rows=rows), patch.dict(self.enrolled, overrides), \
+                        patch.dict(self.responses, {self.rules_path: rows}):
+                    self.refused()
+
+    def test_dev_twin_checks_visible_bypasses_and_leaves_redacted_actors_to_operator(self):
+        renovate, = self.enrolled["bypass_actors"]
+        for detail in (self.enrolled, self.other):
+            twin = dict(self.rule, ruleset_id=detail["id"])
+            with patch.dict(self.responses, {self.rules_path: [self.rule, twin]}):
+                for actors in (None, [dict(renovate, bypass_mode="always")], [dict(renovate, actor_type="Team")],
+                               [dict(renovate, actor_id=2741)], [renovate, renovate],
+                               [] if detail is self.enrolled else [renovate]):
+                    with self.subTest(name=detail["name"], actors=actors), patch.dict(detail, bypass_actors=actors):
+                        self.refused()
+                with patch.dict(detail):
+                    del detail["bypass_actors"]
+                    self.assertEqual(self.run_entry()["ruleset_ids"], [detail["id"], 25795345])
 
     def test_dev_twin_skips_rules_without_the_designated_team(self):
         twin = dict(self.rule, ruleset_id=42)
@@ -234,8 +269,10 @@ class TeamReviewTests(unittest.TestCase):
         params = dict(self.rule["parameters"], dismiss_stale_reviews_on_push=False)
         weak = dict(self.rule, ruleset_id=43, parameters=params)
         with patch.dict(self.responses, {self.rules_path: [twin, weak]}):
-            with self.assertRaisesRegex(SystemExit, "weaker than enrollment"):
-                self.run_entry()
+            self.refused()
+        missing_team = dict(self.rule, ruleset_id=44, parameters=dict(params, required_reviewers=[]))
+        with patch.dict(self.responses, {self.rules_path: [self.rule, missing_team]}):
+            self.refused()
 
     def test_dev_twin_does_not_mask_unidentifiable_reviewers_or_invalid_counts(self):
         twin = dict(self.rule, ruleset_id=42)

@@ -602,7 +602,7 @@ writes, deletion, and uncontrolled force pushes.
 **Fit:** Independent no-bypass rules enforce required CI, CodeQL, current-base
 state, merge shape, deletion, and non-fast-forward protection. The protected merge procedure in REQ-024
 retains these rules. Its single updater exception grants Mend Renovate a PR-only
-bypass on the two dev-only review and update rulesets. Agents and other updater
+bypass on the dev-only review and update rulesets for explicitly enrolled repositories. Agents and other updater
 Apps have no persistent-branch bypass. Merge queues remain disabled. Separately scoped tag
 rollout and deployment permissions do not confer branch or merge authority.
 Missing migration branches confer no creation authority; qualify these protections
@@ -823,8 +823,21 @@ same-repository `renovate/**` branch into `dev` without human approval. The repo
 `renovate.json` SHALL extend `local>ForgingAlpha/.github:renovate-dev`. Every
 required check, including `CI` and the required workflow, SHALL pass on the
 current base. Review threads SHALL be resolved and the PR SHALL use a merge commit.
-The App's bypass is **for pull requests only** on `dev-human-review` and
-`dev-update-authority`. It has no bypass on `main`, `staging`, CI, required
+The App's bypass SHALL be granted per repository, never organization-wide.
+Leo SHALL copy the review and update rules from `25795345` and `25795380` into dev-only twins.
+`dev-human-review-enrolled` and `dev-update-authority-enrolled` SHALL include only the explicit
+repository list and retain the original actors plus Mend Renovate **for pull requests only**.
+`dev-human-review-other` and `dev-update-authority-other` SHALL cover all repositories
+excluding that list and retain only the original actors, with no Renovate bypass.
+Until Leo approves more, the list SHALL be limited to four sites (`alphaapps-site`,
+`analyzingalpha-site`, `turnkeyleads-site` and `layaslearninglab-site`). After a site's enrollment
+PR merges and its prerequisites are verified, Leo SHALL add it to both enrolled include lists
+and both other exclude lists together.
+Leo SHALL verify that each original and exactly its intended twin cover `dev` on one enrolled
+and one unenrolled repository. Only then SHALL he remove `refs/heads/dev` from the originals,
+preserving their `main` and `staging` coverage.
+
+The App has no bypass on `main`, `staging`, CI, required
 workflows, code scanning or branch safety. Under `renovate-branch-integrity`,
 only the App and organization admins MAY create or update `renovate/**`.
 Fix a broken update in a separate human-reviewed PR to `dev` and let Renovate
