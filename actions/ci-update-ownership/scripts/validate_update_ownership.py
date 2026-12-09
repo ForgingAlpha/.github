@@ -250,6 +250,19 @@ def validate_central_preset(config: dict[str, Any]) -> None:
             "schedule": ["* 0-5 * * 2"],
             "updateNotScheduled": False,
         },
+        "Rust toolchain": {
+            "matchManagers": ["github-actions", "rust-toolchain"],
+            "matchDatasources": ["rust-version"],
+            "matchUpdateTypes": ["major", "minor", "patch", "pin"],
+            "enabled": False,
+        },
+        "Rust compiler image": {
+            "matchManagers": ["dockerfile", "docker-compose", "github-actions"],
+            "matchDatasources": ["docker"],
+            "matchPackageNames": [r"/^(?:(?:docker\.io|index\.docker\.io)\/)?(?:library\/)?rust$/"],
+            "matchUpdateTypes": ["major", "minor", "patch"],
+            "enabled": False,
+        },
         "Node engine": {
             "matchManagers": ["npm"],
             "matchDepTypes": ["engines"],

@@ -4,6 +4,7 @@ import copy
 import importlib.util
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -379,6 +380,70 @@ class UpdateOwnershipTest(unittest.TestCase):
                 changed["packageRules"][0][key] = value
                 with self.assertRaises(update_ownership.OwnershipError):
                     update_ownership.validate_central_preset(changed)
+
+    def test_central_preset_requires_scoped_rust_compiler_exclusions(self):
+        valid = update_ownership.load_json(PRESET)
+        version_updates = ["major", "minor", "patch"]
+        for datasource, managers, update_types, altered_scope in (
+            ("rust-version", ["github-actions", "rust-toolchain"], [*version_updates, "pin"],
+             {"matchDepTypes": ["uses-with"]}),
+            ("docker", ["dockerfile", "docker-compose", "github-actions"], version_updates,
+             {"matchPackageNames": ["/rust$/"]}),
+        ):
+            index = next(i for i, rule in enumerate(valid["packageRules"])
+                         if rule.get("matchDatasources") == [datasource])
+            rule = valid["packageRules"][index]
+            self.assertEqual(rule["matchManagers"], managers)
+            self.assertEqual(rule["matchUpdateTypes"], update_types)
+            self.assertIs(rule["enabled"], False)
+            missing = copy.deepcopy(valid)
+            del missing["packageRules"][index]
+            with self.subTest(datasource=datasource), self.assertRaisesRegex(
+                update_ownership.OwnershipError, "missing required rules"
+            ):
+                update_ownership.validate_central_preset(missing)
+
+            changes = [
+                altered_scope, {"enabled": True},
+                {"matchUpdateTypes": update_types[:-1]}, {"matchUpdateTypes": [*update_types, "digest"]},
+                {"matchManagers": [*managers, "kubernetes"]},
+            ]
+            for manager in managers:
+                changes.append({"matchManagers": [name for name in managers if name != manager]})
+            for change in changes:
+                with self.subTest(datasource=datasource, change=change):
+                    changed = copy.deepcopy(valid)
+                    changed["packageRules"][index].update(change)
+                    with self.assertRaises(update_ownership.OwnershipError):
+                        update_ownership.validate_central_preset(changed)
+
+            for position in (-1, len(valid["packageRules"])):
+                with self.subTest(datasource=datasource, position=position):
+                    changed = copy.deepcopy(valid)
+                    rules = changed["packageRules"]
+                    moved = rules.pop(index)
+                    rules.insert(position, moved)
+                    with self.assertRaises(update_ownership.OwnershipError):
+                        update_ownership.validate_central_preset(changed)
+
+    def test_rust_compiler_image_package_names(self):
+        # Registry mirrors and the devcontainer, kubernetes and custom managers
+        # are outside the official Docker Hub image exclusion.
+        config = update_ownership.load_json(PRESET)
+        image_rule = next(rule for rule in config["packageRules"] if rule.get("matchDatasources") == ["docker"])
+        pattern = re.compile(image_rule["matchPackageNames"][0][1:-1])
+        for name in (
+            "rust", "library/rust", "docker.io/rust", "docker.io/library/rust",
+            "index.docker.io/library/rust", "index.docker.io/rust",
+        ):
+            with self.subTest(name=name):
+                self.assertRegex(name, pattern)
+        for name in (
+            "postgres", "debian", "rustlang/rust", "ghcr.io/org/rust",
+            "mirror.gcr.io/library/rust", "rust-lang/rust", "rustfmt",
+        ):
+            with self.subTest(name=name):
+                self.assertNotRegex(name, pattern)
 
     def test_central_preset_permits_proposals_with_merging_disabled(self):
         config = update_ownership.load_json(PRESET)

@@ -344,11 +344,18 @@ Every active repository SHALL assign exactly one machine-verifiable update
 owner to every versioned dependency, runtime, tool, external Action, active
 container image, and installed external plugin it contains.
 
+For repositories that inherit the Alpha Apps Renovate preset and use Rust, the
+central CI Rust enrollment (the organization's per-repository toolchain record
+for shared Rust CI) SHALL record the compiler version. Rust has no approved
+runtime-profile assignment, and shared CI selects the compiler. As a temporary
+exception to REQ-010, the enrollment owner SHALL be the sole update owner for
+that version until Rust adopts an approved runtime profile.
+
 **Fit:** Deterministic validation reports any manifest, nested Action directory,
 runtime declaration, lock, or version literal without supported management or a
-narrow documented exception. The central runtime-profile declaration is the
-sole update-owned runtime source; consumer mise declarations and locks are
-derived projections rather than independent owners.
+narrow documented exception. For runtimes with an approved profile, the central
+runtime-profile declaration is the sole update-owned runtime source. Consumer
+mise declarations and locks are derived projections of that profile.
 
 #### REQ-012 - Normal Update Cooldown
 
@@ -623,11 +630,19 @@ request is open.
 
 #### REQ-018 - Disjoint Update Authorities
 
-Renovate SHALL own normal external version updates. Only the `renovate-dev` preset
+Renovate SHALL own normal external version updates except as stated below. Only the `renovate-dev` preset
 SHALL enable Renovate PRs from GitHub vulnerability alerts. Internal
 `ForgingAlpha/.github@main` references SHALL remain excluded from Renovate and
 owned by the protected, human-reviewed merge path. On legacy routes Dependabot
 owns security remediation and SHALL NOT create normal version-update pull requests.
+
+For repositories that inherit the Alpha Apps Renovate preset, Rust toolchain
+versions in supported GitHub Actions inputs and in `rust-toolchain` and
+`rust-toolchain.toml` files SHALL be excluded from Renovate major, minor, patch,
+and pin updates. Official Docker Hub `rust` image tags in Dockerfiles, Compose
+files, and GitHub Actions container, service, and `docker://` references SHALL
+be excluded from Renovate major, minor, and patch updates. Renovate SHALL own
+digest refreshes for those pinned tags.
 
 **Fit:** A transition verifies the intended repository, ordinary target, package
 coverage and updater access before transferring ownership. The control-plane
@@ -1744,7 +1759,7 @@ approved compatible tuples, assignments, integrity requirements and exact
 expiring exceptions. Each consumer commits `mise.toml` and `mise.lock`; a
 required released gate validates their exact assigned projection before locked
 installation. Unenrolled repositories retain their existing exact-lock authority.
-Workflow YAML does not duplicate runtime versions.
+Workflow YAML does not duplicate versions governed by an approved runtime profile.
 
 The supplied runtime-profile gate is read-only: direct Renovate mise updates,
 Node-engine updates and generic lock maintenance are disabled. Automatic
@@ -1811,6 +1826,13 @@ automation owns the derived consumer mise declaration and lock. Narrow
 annotated custom managers own irreducible version literals. Exact ranges and
 digests remain pinned. Only the dev preset enables Renovate security PRs from
 GitHub alerts.
+
+The Alpha Apps Renovate preset disables major, minor, patch, and pin updates
+from Renovate's `rust-version` datasource for GitHub Actions toolchain inputs
+and for `rust-toolchain` and `rust-toolchain.toml` files. It disables major,
+minor, and patch updates for official Docker Hub `rust` image tags in Dockerfiles,
+Compose files, and GitHub Actions container, service, and `docker://` references.
+Digest refreshes for those pinned tags remain automatic.
 
 The preset implements [REQ-012](#req-012---normal-update-cooldown).
 Renovate groups eligible patches, minors and digest refreshes across managers
