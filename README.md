@@ -1029,8 +1029,8 @@ agent proposes a change on a nonpersistent task branch. Every persistent merge
 requires complete applicable checks, current-base verification and the applicable
 merge procedure in REQ-024. Independent human approval of the exact revision
 is required except for the specified Renovate-authored dependency PR into `dev`.
-That exception ends at `dev`. Every change to an enrolled site's `main` reaches
-Leo through a promotion PR.
+That exception ends at `dev`. Every change to an enrolled site's `main` requires
+a PR that Leo reviews and merges.
 
 | Adopted route | Ordinary proposals |
 | --- | --- |
