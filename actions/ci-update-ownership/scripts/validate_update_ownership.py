@@ -20,6 +20,7 @@ import yaml
 CENTRAL_PRESET = "local>ForgingAlpha/.github:renovate-config"
 WEEKLY_PRESET = "local>ForgingAlpha/.github:renovate-weekly"
 DEV_PRESET = "local>ForgingAlpha/.github:renovate-dev"
+DEV_IGNORED_DIRS = ("node_modules", "bower_components", "vendor", "examples")
 ORG_PRESETS = (CENTRAL_PRESET, WEEKLY_PRESET, DEV_PRESET)
 ROUTINE_TYPES = ["minor", "patch", "digest"]
 REQUIRED_POLICY_KEYS = {"schema_version", "normal_update_owner", "base_branch"}
@@ -302,7 +303,7 @@ def validate_dev_preset(config: dict[str, Any]) -> None:
             or config["$schema"] != "https://docs.renovatebot.com/renovate-schema.json"
             or not isinstance(config["description"], str)):
         raise OwnershipError("renovate-dev must inherit the central preset, target only dev and use its exact option set")
-    if config["ignorePaths"] != ["**/node_modules/**", "**/bower_components/**", "**/vendor/**", "**/examples/**"]:
+    if config["ignorePaths"] != [f"**/{directory}/**" for directory in DEV_IGNORED_DIRS]:
         raise OwnershipError("renovate-dev must ignore only installed modules, vendor and example directories")
     alerts = config["vulnerabilityAlerts"]
     if not isinstance(alerts, dict) or set(alerts) != {"enabled"} or alerts["enabled"] is not True:
@@ -312,7 +313,7 @@ def validate_dev_preset(config: dict[str, Any]) -> None:
         {"matchBaseBranches": ["/^dev$/"], "automerge": True, "automergeType": "pr",
          "automergeStrategy": "merge-commit", "updateNotScheduled": True},
         {"matchManagers": ["github-actions"], "matchDepTypes": ["action", "workflow"],
-         "matchUpdateTypes": ["minor", "patch", "pin", "digest", "pinDigest"], "minimumReleaseAge": "3 days"},
+         "matchUpdateTypes": ["minor", "patch"], "minimumReleaseAge": "3 days"},
         {"matchUpdateTypes": ["replacement"], "automerge": False, "groupName": None},
         {"matchManagers": ["github-actions"], "matchUpdateTypes": ["digest", "pinDigest"],
          "automerge": False, "groupName": None},

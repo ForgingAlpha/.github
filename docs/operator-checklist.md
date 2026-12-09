@@ -223,17 +223,18 @@ projection observer recognizes a human source merge or a qualified historical na
    (Integration `2740`) and organization admins (`OrganizationAdmin`) on this ruleset.
    Record its ID and verify the effective rules on both single-level and nested Renovate branches.
 2. Create active organization branch rulesets `dev-human-review` from `25795345` and
-   `dev-update-authority` from `25795380`. Leo copies each original's rules
-   in the GitHub UI. For inherited bypasses, copy the non-App actors from original
-   ruleset `25795380`. Record each `(actor_type, actor_id, bypass_mode)` here and enter
-   those exact tuples in `INHERITED_BYPASS_ACTORS` in `verify_team_review.py` before
-   merging the verifier. The allow-list ships empty. The read-only token can omit the list.
+   `dev-update-authority` from `25795380`. In the GitHub UI, Leo copies the rules
+   and any non-App bypass actors from each original to its own successor only.
+   Record each inherited `(actor_type, actor_id, bypass_mode)` here under its destination
+   ruleset. The verifier's `INHERITED_BYPASS_ACTORS` allow-list ships empty and applies
+   only to `dev-human-review`. If its bypass list is visible to the verifier, add any
+   tuples inherited from `25795345` to the allow-list in a follow-up commit.
    Set both to all repositories (`~ALL`, no exclusions) and only `refs/heads/dev`.
    Add Mend Renovate (App ID `2740`) and Dependabot (App ID `29110`, slug `dependabot`,
    owner `github`) as the only Apps on each bypass list. For both select **For pull requests only**
    (REST `actor_type` = `Integration`, `bypass_mode` = `pull_request`). When visible,
-   the full `dev-human-review` bypass list must match these two Apps and the recorded
-   inherited entries exactly. Any extra, missing or duplicate actor or different mode fails verification.
+   the full `dev-human-review` bypass list must match these two Apps and
+   `INHERITED_BYPASS_ACTORS` exactly. Any extra, missing or duplicate actor or different mode fails verification.
 3. Before trimming, inspect the effective rules on both sampled repositories. The one
    with `dev` must show both originals and both new rulesets on `dev`, including team
    `20299307` for all files. The repository without `dev` must show neither new ruleset
@@ -280,8 +281,9 @@ projection observer recognizes a human source merge or a qualified historical na
   on a current base with resolved threads, green `CI` and every required workflow.
   Confirm no bypass on quality, scanning or branch-safety rules.
 - Verify Tuesday batch creation and that each eligible major automerges into `dev` in a separate PR after 30 days. Check that
-  GitHub Actions minor and patch updates automerge after 3 days. Confirm Renovate opens separate PRs
-  for GitHub Actions digest pins, digest refreshes and package replacements and leaves them for human review.
+  GitHub Actions minor and patch updates automerge after 3 days. Confirm each GitHub Actions digest pin
+  or refresh opens without a release-age wait in a separate PR and awaits human review.
+  Check that each package replacement also opens a separate PR for human review.
   Open dev PRs may rebase after the window.
   Use `"dependencyDashboardApproval": true` to hold only new routine proposals.
   Set `"enabled": false` to stop all Renovate updates, including security automerge. To freeze

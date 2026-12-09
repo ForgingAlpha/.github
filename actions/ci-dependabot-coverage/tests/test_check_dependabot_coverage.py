@@ -126,7 +126,7 @@ class CheckDependabotCoverageTest(unittest.TestCase):
             self.write_text("renovate.json", json.dumps({"extends": [good], **options}))
             with redirect_stdout(io.StringIO()) as output:
                 self.assertEqual(checker.main(["--root", str(self.root), "--default-branch", "dev"]), 0)
-            self.assertIn("Renovate owns every dependency surface", output.getvalue())
+            self.assertIn(f"Renovate covers all detected dependency surfaces through {good}", output.getvalue())
         for branch_args in ([], ["--default-branch", "main"]):
             with self.subTest(branch_args=branch_args), redirect_stderr(io.StringIO()) as errors:
                 self.assertEqual(checker.main(["--root", str(self.root), *branch_args]), 1)
@@ -150,6 +150,70 @@ class CheckDependabotCoverageTest(unittest.TestCase):
                 errors = self.validate()
                 extra.unlink()
                 self.assertIn(diagnostic, " ".join(errors))
+
+    def test_dev_rejects_tracked_surfaces_under_its_ignored_directories(self):
+        self.write_text("renovate.json", json.dumps({"extends": [checker.DEV_PRESET]}))
+        action = "runs:\n  using: composite\n  steps:\n    - uses: actions/checkout@" + "a" * 40 + " # v4\n"
+        paths = {
+            "actions/examples/deploy/action.yml": action,
+            "vendor/deploy/action.yaml": action,
+            "examples/demo/package.json": "{}",
+            "apps/node_modules/pkg/package.json": "{}",
+            "bower_components/pkg/Cargo.toml": "[package]\n",
+        }
+        for path, content in paths.items():
+            self.write_text(path, content)
+        self.write_text(".github/workflows/release.yml",
+                        "jobs:\n  deploy:\n    steps:\n      - uses: ./actions/examples/deploy\n")
+
+        errors = self.validate()
+        self.assertEqual(len(errors), len(paths), errors)
+        for path in paths:
+            with self.subTest(path=path):
+                error = next(error for error in errors if path in error)
+                for message in ("WHAT:", "WHY:", "ignorePaths", "HOW:"):
+                    self.assertIn(message, error)
+
+    def test_dev_checks_each_action_pin_and_reports_its_source_line(self):
+        self.write_text("renovate.json", json.dumps({"extends": [checker.DEV_PRESET]}))
+        ref = "org/build/.github/workflows/build.yml@" + "b" * 40
+        self.write_text(".github/workflows/a.yml", f'jobs:\n  build:\n    uses: "{ref}"\n')
+        self.write_text(".github/workflows/z.yml", f"jobs:\n  build:\n    uses: {ref} # v2\n")
+        action_ref = "org/action@" + "a" * 40
+        self.write_text("tools/build/action.yaml",
+                        f"runs:\n  using: composite\n  steps:\n    - uses: '{action_ref}' # pinned for CI\n")
+
+        errors = self.validate()
+        self.assertEqual(len(errors), 2, errors)
+        for location in (".github/workflows/a.yml:3", "tools/build/action.yaml:4"):
+            with self.subTest(location=location):
+                error = next(error for error in errors if location in error)
+                for message in ("WHAT:", "WHY:", "unversioned-reference", "HOW:"):
+                    self.assertIn(message, error)
+
+        self.write_text("renovate.json", '{"extends":["local>ForgingAlpha/.github:renovate-config"]}')
+        self.write_dependabot([{"package-ecosystem": "github-actions", "directory": "/"}])
+        self.assertEqual(self.validate(), [])
+
+    def test_dev_accepts_tracked_action_pins_with_version_or_branch_comments(self):
+        self.write_text("renovate.json", json.dumps({"extends": [checker.DEV_PRESET]}))
+        ref = "actions/checkout@" + "a" * 40
+        self.write_text(".github/workflows/ci.yml", f"""jobs:
+  check:
+    steps:
+      - uses: "{ref}" # v4.1.1
+      - uses: ./tools/build
+      - uses: ForgingAlpha/.github/actions/ci-rust@main
+      - run: |
+          # Example consumed by a shell script
+          uses: {ref}
+""")
+        self.write_text("tools/build/action.yaml", f"runs:\n  using: composite\n  steps:\n    - uses: {ref} # stable\n")
+        self.write_text("examples-guide/package.json", "{}")
+        ignored = self.root / "examples" / "package.json"
+        ignored.parent.mkdir()
+        ignored.write_text("{}", encoding="utf-8")
+        self.assertEqual(self.validate(), [])
 
     def test_no_updater_config_is_needed_until_a_surface_is_detected(self):
         self.assertEqual(self.validate(), [])
@@ -385,7 +449,7 @@ class CheckDependabotCoverageTest(unittest.TestCase):
                    DEFAULT_BRANCH="dev", DEPENDABOT_CONFIG_PATH=".github/dependabot.yml", DEPENDABOT_COVERAGE_MODE="fail")
         result = subprocess.run(["bash", "-c", check["run"]], cwd=self.root, env=env, text=True, capture_output=True)
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("Renovate owns every dependency surface", result.stdout)
+        self.assertIn(f"Renovate covers all detected dependency surfaces through {checker.DEV_PRESET}", result.stdout)
 
     def test_parent_ci_dogfoods_dependabot_coverage_action(self):
         workflow_text = WORKFLOW.read_text(encoding="utf-8")

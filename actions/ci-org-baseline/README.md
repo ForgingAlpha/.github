@@ -334,10 +334,12 @@ admission and without secrets. They are not trusted policy assertions.
 
 ## Existing tool literal custody
 
-The dev preset inherits the weekly exclusions and adds GitHub vulnerability-alert PRs
-and PR-based automerge only into `dev`. GitHub Actions updates, including digest and pin
-updates, wait 3 days (30 for majors). Each package replacement needs review in a separate
-PR. `updateNotScheduled` keeps open PRs rebased outside the weekly window.
+The dev preset enables GitHub vulnerability-alert PRs and PR-based automerge only
+into `dev`. GitHub Actions minor and patch updates automerge
+after 3 days and majors after 30 days. Each GitHub Actions digest pin or refresh opens
+without a release-age wait in a separate PR and requires human review. Each package
+replacement also needs a separate human-reviewed PR. `updateNotScheduled` keeps
+open PRs rebased outside the weekly window.
 The approved Renovate presets contain no custom manager. The update-ownership
 validator rejects unapproved manager configuration. There are
 no literal-manager file patterns to relocate. Keep existing actionlint version/checksum,
@@ -678,8 +680,9 @@ A passing job records the readable rule and revision. Before relying on it for
 a cutover, the protection operator must verify the designated team's human
 membership, eligibility and Write grant, bypass settings, and effective coverage
 of all paths. When the bypass list is visible on `dev-human-review`, the verifier requires
-exactly two Integration actors, Mend Renovate (`2740`) and Dependabot (`29110`), both in
-`pull_request` mode. Copied non-Integration actors are allowed. Leo checks the full
+exactly Mend Renovate (`2740`) and Dependabot (`29110`) as Integration actors in
+`pull_request` mode, plus the exact tuples in `INHERITED_BYPASS_ACTORS`. This allow-list
+ships empty and covers only non-App actors inherited from `25795345`. Leo checks the full
 actor lists on `dev-human-review` and `dev-update-authority` and records both
 new IDs before trimming the originals. Read-only responses can omit the actor list.
 [Operator checklist](../../docs/operator-checklist.md#dependency-proposal-enrollment)
