@@ -314,10 +314,12 @@ def validate_dev_preset(config: dict[str, Any]) -> None:
         {"matchManagers": ["github-actions"], "matchDepTypes": ["action", "workflow"],
          "matchUpdateTypes": ["minor", "patch", "pin", "digest", "pinDigest"], "minimumReleaseAge": "3 days"},
         {"matchUpdateTypes": ["replacement"], "automerge": False, "groupName": None},
+        {"matchManagers": ["github-actions"], "matchUpdateTypes": ["digest", "pinDigest"],
+         "automerge": False, "groupName": None},
     ]
     rules = config["packageRules"]
     if not isinstance(rules, list) or len(rules) != len(expected):
-        raise OwnershipError("renovate-dev requires the non-dev guard, dev PR merge, Actions age and replacement rules")
+        raise OwnershipError("renovate-dev requires the non-dev guard, dev PR merge, Actions age, replacement and Actions digest review rules")
     for rule, policy in zip(rules, expected):
         if (not isinstance(rule, dict) or set(rule) != set(policy) | {"description"}
                 or not isinstance(rule["description"], str)

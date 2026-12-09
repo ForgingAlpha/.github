@@ -280,8 +280,9 @@ projection observer recognizes a human source merge or a qualified historical na
   on a current base with resolved threads, green `CI` and every required workflow.
   Confirm no bypass on quality, scanning or branch-safety rules.
 - Verify Tuesday batch creation and that each eligible major automerges into `dev` in a separate PR after 30 days. Check that
-  GitHub Actions updates automerge into `dev` after 3 days (30 for majors) and each package
-  replacement waits for review in a separate PR. Open dev PRs may rebase after the window.
+  GitHub Actions minor and patch updates automerge after 3 days. Confirm Renovate opens separate PRs
+  for GitHub Actions digest pins, digest refreshes and package replacements and leaves them for human review.
+  Open dev PRs may rebase after the window.
   Use `"dependencyDashboardApproval": true` to hold only new routine proposals.
   Set `"enabled": false` to stop all Renovate updates, including security automerge. To freeze
   production, hold the promotion to `main`. Review dependencies, CodeQL, Copilot
