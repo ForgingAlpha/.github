@@ -272,29 +272,52 @@ class TeamReviewTests(unittest.TestCase):
         renovate, dependabot = self.dev["bypass_actors"]
         other_app = dict(dependabot, actor_id=77)
         team = dict(dependabot, actor_type="Team", bypass_mode="always")
-        with patch.dict(self.dev, bypass_actors=[team, dependabot, renovate]):
-            self.assertEqual(self.run_entry()["ruleset_ids"], [42])
+        admin = {"actor_type": "OrganizationAdmin", "actor_id": None, "bypass_mode": "exempt"}
         for actors in (None, [], [renovate], [dependabot], [renovate, renovate], [renovate, other_app],
                        [renovate, dependabot, other_app], [renovate, dependabot, renovate],
                        [renovate, dict(dependabot, bypass_mode="always")],
                        [dict(renovate, bypass_mode="exempt"), dependabot], [renovate, team],
                        [renovate, dict(dependabot, actor_id=0)], [renovate, dict(dependabot, actor_id=True)],
-                       [renovate, dependabot, {}]):
+                       [renovate, dependabot, {}], [team, dependabot, renovate], [renovate, dependabot, admin]):
             with self.subTest(actors=actors), patch.dict(self.dev, bypass_actors=actors):
                 self.refused()
         del self.dev["bypass_actors"]
         self.assertEqual(self.run_entry()["ruleset_ids"], [42])
 
+    def test_visible_bypasses_must_match_the_recorded_inherited_actors(self):
+        with patch.object(sys, "path", sys.path.copy()), patch.dict(sys.modules):
+            verify = runpy.run_path(str(self.entry))["is_dev_review"]
+        inherited = ("Team", 721, "always")
+        actor = dict(zip(("actor_type", "actor_id", "bypass_mode"), inherited))
+        with patch.dict(verify.__globals__, INHERITED_BYPASS_ACTORS=(inherited,)):
+            actors = self.dev["bypass_actors"]
+            for extra in ([], [dict(actor, bypass_mode="pull_request")], [actor, actor]):
+                with self.subTest(extra=extra), patch.dict(self.dev, bypass_actors=actors + extra):
+                    with self.assertRaisesRegex(ValueError, "bypass actor"):
+                        verify(self.rule, self.dev, 20299307)
+            with patch.dict(self.dev, bypass_actors=[actor, *actors]):
+                self.assertTrue(verify(self.rule, self.dev, 20299307))
+
     def test_dev_rule_skips_rules_without_the_designated_team(self):
         dev_rule = self.rule
         other_team = {"reviewer": {"type": "Team", "id": 721}, "minimum_approvals": 1, "file_patterns": ["*"]}
-        for reviewers in ([], [other_team]):
+        notify = {"reviewer": {"type": "Team", "id": 20299307}, "minimum_approvals": 0, "file_patterns": ["docs/**"]}
+        for reviewers in ([], [other_team], [notify]):
             params = dict(self.rule["parameters"], required_reviewers=reviewers)
             unrelated = dict(self.rule, ruleset_id=43, parameters=params)
             with self.subTest(reviewers=reviewers), patch.dict(self.responses, {self.rules_path: [dev_rule, unrelated]}):
                 self.assertEqual(self.run_entry()["ruleset_ids"], [42])
             with patch.dict(self.responses, {self.rules_path: [unrelated]}):
                 self.refused()
+
+    def test_notification_rule_requires_a_valid_minimum(self):
+        reviewer = {"reviewer": {"type": "Team", "id": 721}, "file_patterns": ["docs/**"]}
+        unrelated = dict(self.rule, ruleset_id=43, parameters=dict(self.rule["parameters"], required_reviewers=[reviewer]))
+        with patch.dict(self.responses, {self.rules_path: [self.rule, unrelated]}):
+            self.refused()
+            for value in (None, True, -1, "0", 0.5, 11):
+                with self.subTest(minimum=value), patch.dict(reviewer, minimum_approvals=value):
+                    self.refused()
 
     def test_dev_rule_does_not_mask_a_weaker_designated_team_rule(self):
         dev_rule = self.rule

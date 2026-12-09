@@ -297,11 +297,13 @@ def validate_weekly_preset(config: dict[str, Any]) -> None:
 
 
 def validate_dev_preset(config: dict[str, Any]) -> None:
-    keys = {"$schema", "description", "extends", "baseBranchPatterns", "vulnerabilityAlerts", "packageRules"}
+    keys = {"$schema", "description", "extends", "baseBranchPatterns", "ignorePaths", "vulnerabilityAlerts", "packageRules"}
     if (set(config) != keys or config["extends"] != [CENTRAL_PRESET] or config["baseBranchPatterns"] != ["dev"]
             or config["$schema"] != "https://docs.renovatebot.com/renovate-schema.json"
             or not isinstance(config["description"], str)):
         raise OwnershipError("renovate-dev must inherit the central preset, target only dev and use its exact option set")
+    if config["ignorePaths"] != ["**/node_modules/**", "**/bower_components/**", "**/vendor/**", "**/examples/**"]:
+        raise OwnershipError("renovate-dev must ignore only installed modules, vendor and example directories")
     alerts = config["vulnerabilityAlerts"]
     if not isinstance(alerts, dict) or set(alerts) != {"enabled"} or alerts["enabled"] is not True:
         raise OwnershipError("renovate-dev must enable GitHub vulnerability alerts without overrides")

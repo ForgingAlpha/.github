@@ -136,6 +136,7 @@ class UpdateOwnershipTest(unittest.TestCase):
         for changes in ({"automerge": True}, {"platformAutomerge": True}, {"osvVulnerabilityAlerts": True},
                         {"extends": [update_ownership.WEEKLY_PRESET]}, {"baseBranchPatterns": ["main", "dev"]},
                         {"vulnerabilityAlerts": {"enabled": 1}}, {"description": None}, {"extra": True},
+                        {"ignorePaths": dev["ignorePaths"] + ["**/tests/**"]}, {"ignorePaths": []},
                         {"packageRules": dev["packageRules"][1:]}, {"packageRules": dev["packageRules"][::-1]},
                         {"packageRules": dev["packageRules"][:-1]}):
             with self.subTest(changes=changes), self.assertRaises(update_ownership.OwnershipError):

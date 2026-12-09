@@ -156,7 +156,7 @@ The alert can close at the `dev` merge. Use the permitted hotfix route if the ne
 - The source merge must have ordered parents `[classified base, head]`
   and the classified head tree. Record the actual merge actor and time. For a `dev`
   source, require designated team approval of the exact head before a human merges
-  or native auto-merge completes the PR where enabled. Leo reviews and merges a
+  the PR. Leo reviews and merges a
   `main` source. Classification and required exact-head CI/CodeQL precede that merge. Later unrelated `dev` movement is allowed for a
   separate-dev source.
 
@@ -216,13 +216,24 @@ projection observer recognizes a human source merge or a qualified historical na
    one without, including existing `main` and `staging` branches.
    Check `allow_auto_merge` in every repository, including main-only repositories.
    Turn it off wherever it is enabled.
+   Leo creates the active organization branch ruleset `renovate-branch-integrity`.
+   Select all repositories (`~ALL`, no exclusions) and include only
+   `refs/heads/renovate/**/*`, with no ref exclusions. Enable **Restrict creations**
+   and **Restrict updates**. Give **Always allow** bypass only to Mend Renovate
+   (Integration `2740`) and organization admins (`OrganizationAdmin`) on this ruleset.
+   Record its ID and verify the effective rules on both single-level and nested Renovate branches.
 2. Create active organization branch rulesets `dev-human-review` from `25795345` and
-   `dev-update-authority` from `25795380`. Leo copies each original's rules and actors
-   in the GitHub UI because the agent token cannot read the originals' actors.
+   `dev-update-authority` from `25795380`. Leo copies each original's rules
+   in the GitHub UI. For inherited bypasses, copy the non-App actors from original
+   ruleset `25795380`. Record each `(actor_type, actor_id, bypass_mode)` here and enter
+   those exact tuples in `INHERITED_BYPASS_ACTORS` in `verify_team_review.py` before
+   merging the verifier. The allow-list ships empty. The read-only token can omit the list.
    Set both to all repositories (`~ALL`, no exclusions) and only `refs/heads/dev`.
    Add Mend Renovate (App ID `2740`) and Dependabot (App ID `29110`, slug `dependabot`,
    owner `github`) as the only Apps on each bypass list. For both select **For pull requests only**
-   (REST `actor_type` = `Integration`, `bypass_mode` = `pull_request`).
+   (REST `actor_type` = `Integration`, `bypass_mode` = `pull_request`). When visible,
+   the full `dev-human-review` bypass list must match these two Apps and the recorded
+   inherited entries exactly. Any extra, missing or duplicate actor or different mode fails verification.
 3. Before trimming, inspect the effective rules on both sampled repositories. The one
    with `dev` must show both originals and both new rulesets on `dev`, including team
    `20299307` for all files. The repository without `dev` must show neither new ruleset
@@ -248,11 +259,10 @@ projection observer recognizes a human source merge or a qualified historical na
 
 **Per-repository preset and merge checks.**
 
-- For any active repository with protected `dev`, select the preset with the one-line
+- For any active repository whose protected default branch is `dev`, select the preset with the one-line
   root wrapper `{ "extends": ["local>ForgingAlpha/.github:renovate-dev"] }`.
   Keep any runtime profile assignment in `.github/update-policy.json` and verify its
-  ordinary base is `dev`. If the default differs, verify that the ownership validator admits
-  the dev wrapper and that Dependabot targets the protected default before adopting it.
+  ordinary base is `dev`. Both coverage and ownership require this default for the dev wrapper.
   Remove the Dependabot YAML and retain alerts and the dependency
   graph. Keep Dependabot security updates enabled until a hosted run shows Renovate
   opening a lockfile-only PR for a transitive npm alert. Verify Mend can read the alerts

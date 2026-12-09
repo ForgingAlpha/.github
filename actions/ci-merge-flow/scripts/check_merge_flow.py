@@ -57,6 +57,13 @@ def operation(route, base, head, same_repository):
     return "verify-projection"
 
 
+def require_hotfix_author(pr):
+    author = pr.get("user")
+    require(isinstance(author, dict) and author.get("login") == "forgingalpha-agent-credential[bot]"
+            and author.get("type") == "Bot" and type(author.get("id")) is int and author["id"] == 301467149,
+            "hotfix and revert PRs must be authored by forgingalpha-agent-credential[bot] (bot user ID 301467149)")
+
+
 def verify_tip(branch, ref, sha):
     require(isinstance(branch, dict) and branch.get("name") == ref and branch.get("protected") is True
             and isinstance(branch.get("commit"), dict) and branch["commit"].get("sha") == sha,
@@ -108,6 +115,8 @@ def main():
             require(re.fullmatch(r"[0-9a-f]{40}", sha) and data.get("sha") == sha and data.get("ref") == ref
                     and data.get("repo", {}).get("full_name") == name and data["repo"].get("id") == identity,
                     "PR source or target changed since the event")
+        if action == "hotfix":
+            require_hotfix_author(live)
         if action in {"promotion", "snapshot"}:
             source_branch = "dev" if action == "snapshot" else head
             verify_tip(github(f"repos/{repo}/branches/{source_branch}"), source_branch, env["HEAD_SHA"])

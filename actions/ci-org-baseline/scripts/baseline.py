@@ -446,6 +446,8 @@ def prove_pr(api, event, entry):
         op = merge_flow().operation(route, pr["base"]["ref"], head_ref, same_repository=True)
         if entry["profile"] == "documentation-bootstrap":
             require(op in {"task", "promotion"}, "documentation bootstrap requires ordinary admission")
+        if op == "hotfix":
+            merge_flow().require_hotfix_author(live)
         if op in {"promotion", "snapshot", "hotfix"}:
             merge_flow().verify_tip(branch, pr["base"]["ref"], pr["base"]["sha"])
         if op in {"promotion", "snapshot"}:
@@ -1002,9 +1004,11 @@ def application_common(root, event, entry, api, plan):
             yaml_data(tracked_bytes(root, inventory, name))
             checker.validate_action(Path(name), errors, root=root, allowlists=allowlists)
         require(not errors, "additional tracked Action safety validation failed")
-    checked(source_script("actions/ci-dependabot-coverage/scripts/check_dependabot_coverage.py", "--root", root), root)
+    default_branch = event["repository"]["default_branch"]
+    checked(source_script("actions/ci-dependabot-coverage/scripts/check_dependabot_coverage.py", "--root", root,
+                          "--default-branch", default_branch), root)
     checked(source_script("actions/ci-update-ownership/scripts/validate_update_ownership.py", "--repository-root", root,
-                          "--default-branch", event["repository"]["default_branch"], "--policy", ".github/update-policy.json",
+                          "--default-branch", default_branch, "--policy", ".github/update-policy.json",
                           "--renovate", "renovate.json"), root)
 
 

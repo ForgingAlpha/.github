@@ -24,7 +24,7 @@ import yaml
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "ci-update-ownership/scripts"))
 from validate_update_ownership import (
     DEV_PRESET, OwnershipError, admitted_preset, dependabot_config, load_json,
-    validate_config_files, validate_dev_wrapper, validate_updater_selection,
+    validate_config_files, validate_renovate, validate_updater_selection,
 )
 
 IGNORED_DIRS = {
@@ -325,7 +325,7 @@ def surface_is_unmanaged(surface: Surface, unmanaged: list[UnmanagedSurface]) ->
     )
 
 
-def validate(root: Path, config_path: Path) -> list[str]:
+def validate(root: Path, config_path: Path, default_branch: str) -> list[str]:
     errors: list[str] = []
     wrapper = root / "renovate.json"
     wrapper_config = {}
@@ -340,7 +340,7 @@ def validate(root: Path, config_path: Path) -> list[str]:
         validate_updater_selection(preset, config_path)
         if config_path is None and preset == DEV_PRESET:
             validate_config_files(root, Path("renovate.json"))
-            validate_dev_wrapper(wrapper_config)
+            validate_renovate(wrapper_config, default_branch)
             print(f"Renovate owns every dependency surface through {preset}.")
             return []
     except OwnershipError as error:
@@ -384,6 +384,7 @@ def validate(root: Path, config_path: Path) -> list[str]:
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--default-branch", default="", help="Repository default branch (required for renovate-dev).")
     parser.add_argument("--root", default=".", help="Repository root to validate.")
     parser.add_argument(
         "--config",
@@ -406,7 +407,7 @@ def main(argv: list[str] | None = None) -> int:
     if not config_path.is_absolute():
         config_path = root / config_path
 
-    errors = validate(root, config_path)
+    errors = validate(root, config_path, args.default_branch)
     if errors:
         print("✗ Dependabot coverage validation failed", file=sys.stderr)
         print(

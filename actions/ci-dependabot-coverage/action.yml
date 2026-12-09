@@ -15,6 +15,10 @@ name: CI Dependabot Coverage
 description: Check dependency surfaces against renovate-dev alone or Dependabot inventory. The renovate-config and renovate-weekly presets require an inventory. ci-update-ownership enforces the zero limit.
 
 inputs:
+  default-branch:
+    description: "Repository default branch from the GitHub event"
+    required: false
+    default: ${{ github.event.repository.default_branch }}
   mode:
     description: "Validation mode (fail|report)"
     required: false
@@ -30,6 +34,7 @@ runs:
     - name: Validate Dependabot coverage
       shell: bash
       env:
+        DEFAULT_BRANCH: ${{ inputs.default-branch }}
         DEPENDABOT_COVERAGE_MODE: ${{ inputs.mode }}
         DEPENDABOT_CONFIG_PATH: ${{ inputs.config-path }}
       run: |
@@ -66,5 +71,6 @@ runs:
         esac
 
         python3 -I "$GITHUB_ACTION_PATH/scripts/check_dependabot_coverage.py" \
+          --default-branch "${DEFAULT_BRANCH}" \
           --mode "${DEPENDABOT_COVERAGE_MODE}" \
           --config "${DEPENDABOT_CONFIG_PATH}"
