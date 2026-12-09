@@ -67,7 +67,8 @@ CODEOWNERS check. Consider disclosure before adding a private repository to this
 
 ### Native auto-merge enrollment
 
-Keep GitHub native auto-merge and merge queues disabled on `renovate-dev` sites.
+Disable GitHub native auto-merge (`allow_auto_merge`) and merge queues on a site before
+enrolling it in `renovate-dev`, and keep them disabled.
 The Mend App uses the PR merge API on its own eligible dependency PRs into `dev`.
 Every change to `main` requires a PR that Leo reviews and merges.
 Use the dependency enrollment steps below for these sites.
@@ -305,6 +306,8 @@ These additional steps apply only when the classified source merges into dev.
   Keep Dependabot security updates enabled until a hosted run shows Renovate opening a
   lockfile-only PR for a transitive npm alert.
   Verify Mend can read Dependabot alerts and opens a security PR without a release age.
+- Before Leo adds a site to the lists, confirm `allow_auto_merge` is off in its repository
+  settings (`gh api repos/ForgingAlpha/<site> --jq .allow_auto_merge` returns `false`).
 - Leo makes the ruleset changes. Grant the bypass per repository, never organization-wide.
   Until Leo approves more, the explicit list may contain at most the four sites above.
   `ENROLLED_SITES` in `verify_team_review.py` already contains all four approved sites.
