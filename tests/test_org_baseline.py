@@ -619,6 +619,10 @@ class WorkflowTests(unittest.TestCase):
 
 
 
+def astro_version_output(argv):
+    return {('node', '--version'): b'v24.18.0\n', ('npm', '--version'): b'12.2.3\n'}[tuple(argv)]
+
+
 class ApplicationFixture(Fixture):
     def __init__(self, root, kinds=(('astro', '.'),), producer='central-product', no_tests=False):
         super().__init__(root)
@@ -632,11 +636,13 @@ class ApplicationFixture(Fixture):
         self.write('mise.lock', lock)
         self.write('.github/update-policy.json', json.dumps({'schema_version': 1, 'normal_update_owner': 'renovate', 'base_branch': 'dev', 'runtime_profile': 'fixture'}))
         components = []
+        if all(kind == 'astro' for kind, _ in kinds):
+            self.write('.node-version', '24.18.0\n')
         for kind, directory in kinds:
             prefix = '' if directory == '.' else directory + '/'
             if kind == 'astro':
                 component = {'kind': kind, 'root': directory, 'static_scripts': ['extra'], 'tests': {'kind': 'owner-declared-none', 'evidence_sha256': 'f' * 64} if no_tests else {'kind': 'required', 'scripts': ['test']}}
-                self.write(prefix + 'package.json', json.dumps({'name': 'fixture', 'version': '1.0.0', 'devDependencies': {'astro': '1.0.0', 'eslint': '1.0.0', 'prettier': '1.0.0'}, 'scripts': {'build': 'echo build', 'extra': 'echo extra', 'test': 'echo test'}}))
+                self.write(prefix + 'package.json', json.dumps({'name': 'fixture', 'version': '1.0.0', 'packageManager': 'npm@12.2.3', 'devDependencies': {'astro': '1.0.0', 'eslint': '1.0.0', 'prettier': '1.0.0'}, 'scripts': {'build': 'echo build', 'extra': 'echo extra', 'test': 'echo test'}}))
                 self.write(prefix + 'package-lock.json', '{"lockfileVersion":3,"packages":{}}')
             else:
                 component = {'kind': kind, 'root': directory, 'tests': ['cargo-all']}
@@ -697,7 +703,7 @@ class ApplicationTests(unittest.TestCase):
             calls = []
             def command(argv, cwd, env=None, **kwargs):
                 if '--version' in argv:
-                    return b'v24.18.0\n'
+                    return astro_version_output(argv)
                 calls.append([Path(arg).name for arg in argv])
             with patch.object(baseline, 'checked', side_effect=command):
                 static = baseline.execute_products(self.f.root, plan, 'static')
@@ -715,7 +721,7 @@ class ApplicationTests(unittest.TestCase):
 
         def fail_browser(argv, *args, **kwargs):
             if '--version' in argv:
-                return b'v24.18.0\n'
+                return astro_version_output(argv)
             if Path(argv[-2]).name == 'run.cjs':
                 raise ValueError('browser failure')
         with patch.object(baseline, 'checked', side_effect=fail_browser), self.assertRaisesRegex(ValueError, 'browser failure'):
@@ -766,7 +772,7 @@ class ApplicationTests(unittest.TestCase):
             journal.append((argv, cwd, env))
             if argv[-3:] == ['central', 'script', 'test'] and (self.f.root / 'fail-test').exists():
                 raise ValueError('required test failed')
-            return b'v24.18.0\n' if '--version' in argv else None
+            return astro_version_output(argv) if '--version' in argv else None
         with patch.object(baseline, 'checked', side_effect=command):
             static = baseline.execute_products(self.f.root, plan, 'static')
             self.f.write('fail-test', 'fail')
@@ -788,7 +794,7 @@ class ApplicationTests(unittest.TestCase):
         self.assertEqual(self.f.plan()['components'], plan['components'])
 
     def test_missing_and_undeclared_inputs_never_select_docs(self):
-        cases = [('package.json', None), ('package-lock.json', None), ('mise.lock', None),
+        cases = [('package.json', None), ('package-lock.json', None), ('.node-version', None),
                  ('extra/package.json', '{}'), ('vendored/Cargo.toml', '[package]\n'),
                  ('yarn.lock', 'unsupported'), ('nested/mise.toml', '[tools]\n'), ('rust-toolchain.toml', '[toolchain]\nchannel="stable"')]
         for index, (name, data) in enumerate(cases):
@@ -814,9 +820,9 @@ class ApplicationTests(unittest.TestCase):
                 baseline.catalog({'schema_version': 2, 'repositories': [entry]})
         f = ApplicationFixture(self.directory / 'none', no_tests=True)
         plan = f.plan()
-        with patch.object(baseline, 'checked', return_value=b'v24.18.0\n') as command:
+        with patch.object(baseline, 'checked', side_effect=lambda argv, *a, **kw: astro_version_output(argv)) as command:
             receipt = baseline.execute_products(f.root, plan, 'tests')
-        self.assertEqual(command.call_count, 1)  # Runtime observation; no npm setup/test invented.
+        self.assertEqual(command.call_count, 2)  # Only the Node and npm version observations.
         self.assertEqual(receipt['components'][0]['result'], 'no-tests')
         self.assertEqual(plan['required_jobs'], ['baseline', 'static', 'tests'])
         static = copy.deepcopy(receipt)
@@ -864,20 +870,16 @@ class ApplicationTests(unittest.TestCase):
         event["repository"]["default_branch"] = "dev"
         output = self.directory / "enrolled-outputs"
         api = FakeApi(self.f)
-        original_integrity = baseline.application_integrity
-        def fixture_integrity(root, inventory, selected, *args):
-            return original_integrity(root, inventory, selected, self.f.runtime)
         calls = []
         def command(argv, *args, **kwargs):
             calls.append(argv)
-            return b"v24.18.0\n" if "--version" in argv else None
+            return astro_version_output(argv) if "--version" in argv else None
         def outputs():
             return dict(line.split("=", 1) for line in output.read_text().splitlines())
         environment = {"GITHUB_REPOSITORY": entry["repository"],
                        "GITHUB_REPOSITORY_ID": str(entry["repository_id"]),
                        "GITHUB_OUTPUT": str(output), "GITHUB_TOKEN": "fixture-only"}
         with patch.dict(os.environ, environment), patch.object(baseline, "Api", return_value=api), \
-                patch.object(baseline, "application_integrity", side_effect=fixture_integrity), \
                 patch.object(baseline, "checked", side_effect=command):
             baseline.staged_main(SimpleNamespace(stage="admit"), self.f.root, event, [entry], "d" * 40)
             plan = json.loads(outputs()["plan"])
@@ -915,14 +917,40 @@ class ApplicationTests(unittest.TestCase):
             self.assertEqual(len(calls), before, "unqualified team policy reached product/common execution")
 
     def test_runtime_missing_or_planned_assignment_refused_then_repaired(self):
-        valid = copy.deepcopy(self.f.runtime)
-        self.f.runtime['assignments'] = {}
-        with self.assertRaises(ValueError): self.f.plan()
-        self.f.runtime = copy.deepcopy(valid)
-        self.f.runtime['assignments'][ENTRY['repository']]['status'] = 'planned'
-        with self.assertRaises(ValueError): self.f.plan()
-        self.f.runtime = valid
-        self.f.plan()
+        f = ApplicationFixture(self.directory / 'rust', kinds=(('rust', '.'),))
+        valid = copy.deepcopy(f.runtime)
+        f.runtime['assignments'] = {}
+        with self.assertRaises(ValueError): f.plan()
+        f.runtime = copy.deepcopy(valid)
+        f.runtime['assignments'][ENTRY['repository']]['status'] = 'planned'
+        with self.assertRaises(ValueError): f.plan()
+        f.runtime = valid
+        f.plan()
+
+    def test_astro_plan_reads_native_versions_with_or_without_legacy_inputs(self):
+        expected = {'tools': {'node': '24.18.0', 'npm': '12.2.3'}}
+        self.f.runtime = {}  # No catalog assignment for this site.
+        for name in ('mise.toml', 'mise.lock'):
+            self.f.write(name, 'stale projection')
+        self.f.commit()
+        self.assertEqual(self.f.plan()['runtime'], expected)
+        for name in ('mise.toml', 'mise.lock', '.github/update-policy.json'):
+            (self.f.root / name).unlink()
+        self.f.commit()
+        self.assertEqual(self.f.plan()['runtime'], expected)
+        self.f.write('.node-version', '24\n')
+        self.f.commit()
+        with self.assertRaisesRegex(ValueError, '.node-version'): self.f.plan()
+
+    def test_independent_astro_packages_share_one_exact_npm_version(self):
+        f = ApplicationFixture(self.directory / 'sites', kinds=(('astro', 'a'), ('astro', 'b')))
+        self.assertEqual(f.plan()['runtime']['tools']['npm'], '12.2.3')
+        path = f.root / 'b/package.json'
+        package = json.loads(path.read_text())
+        for manager, diagnostic in (('npm@12.2.4', 'must agree'), ('npm@latest', 'packageManager')):
+            f.write('b/package.json', json.dumps(dict(package, packageManager=manager)))
+            f.commit()
+            with self.assertRaisesRegex(ValueError, diagnostic): f.plan()
 
     def test_only_alternative_cargo_compiler_selectors_are_refused(self):
         self.f.write('.cargo/config.toml', '[build]\njobs=2\n[net]\noffline=true\n')
@@ -938,12 +966,13 @@ class ApplicationTests(unittest.TestCase):
             with self.subTest(key=key), self.assertRaisesRegex(ValueError, 'compiler environment'): self.f.plan()
         self.f.write('.cargo/config.toml', '[build]\njobs=2\n')
         self.f.commit(); self.f.plan()
-        original = (self.f.root/'mise.toml').read_text()
-        self.f.write('mise.toml', original+'\n[env]\nCUSTOM_BUILD_LABEL="fixture"\n')
-        self.f.commit(); self.f.plan()
-        self.f.write('mise.toml', original+'\n[env]\nRUSTC="other-compiler"\n')
-        self.f.commit()
-        with self.assertRaisesRegex(ValueError, 'compiler environment'): self.f.plan()
+        rust = ApplicationFixture(self.directory / 'rust', kinds=(('rust', '.'),))
+        original = (rust.root/'mise.toml').read_text()
+        rust.write('mise.toml', original+'\n[env]\nCUSTOM_BUILD_LABEL="fixture"\n')
+        rust.commit(); rust.plan()
+        rust.write('mise.toml', original+'\n[env]\nRUSTC="other-compiler"\n')
+        rust.commit()
+        with self.assertRaisesRegex(ValueError, 'compiler environment'): rust.plan()
 
     def test_development_only_assignment_preserves_dev_and_refuses_release_targets(self):
         with patch.object(baseline.merge_flow(), "assigned_route", return_value="development"):
@@ -1196,7 +1225,9 @@ class ApplicationTests(unittest.TestCase):
         plan = self.f.plan()
         with patch.object(baseline, 'checked', return_value=b'v99.0.0\n'), self.assertRaisesRegex(ValueError, 'selected runtime'):
             baseline.verify_runtime(self.f.root, plan)
-        with patch.object(baseline, 'checked', return_value=b'v24.18.0\n'):
+        with patch.object(baseline, 'checked', side_effect=[b'v24.18.0\n', b'12.2.4\n']), self.assertRaisesRegex(ValueError, 'expected npm'):
+            baseline.verify_runtime(self.f.root, plan)
+        with patch.object(baseline, 'checked', side_effect=[b'v24.18.0\n', b'12.2.3\n']):
             baseline.verify_runtime(self.f.root, plan)
 
     def test_plan_tampering_and_identity_changes_refused(self):
@@ -1212,33 +1243,33 @@ class ApplicationTests(unittest.TestCase):
     def test_composed_cli_stages_failure_repair_and_final_currentness(self):
         from types import SimpleNamespace
         output = self.directory / "outputs"
+        for name in ('mise.toml', 'mise.lock'):
+            (self.f.root / name).unlink()
+        self.f.commit()
         event = self.f.event()
-        original_integrity = baseline.application_integrity
-        def fixture_integrity(root, inventory, entry, *args):
-            return original_integrity(root, inventory, entry, self.f.runtime)
         def read_outputs():
             return dict(line.split("=", 1) for line in output.read_text().splitlines())
         calls = []
         failing = [True]
         def command(argv, cwd, env=None, **kwargs):
             calls.append(argv)
-            if argv == ['mise', 'install', '--locked']:
+            if argv == ['npm', 'install', '--global', 'npm@12.2.3']:
                 self.assertEqual(cwd, self.f.root)
                 self.assertNotIn('fixture-api-only', env.values())
             if '--version' in argv:
-                return b'v24.18.0\n'
+                return astro_version_output(argv)
             if argv[-3:] == ['central', 'script', 'test'] and failing[0]:
                 raise ValueError('product test failed')
         api = FakeApi(self.f)
         env = {'GITHUB_REPOSITORY': ENTRY['repository'], 'GITHUB_REPOSITORY_ID': str(ENTRY['repository_id']),
                'GITHUB_OUTPUT': str(output), 'GITHUB_TOKEN': 'fixture-api-only'}
         with patch.dict(os.environ, env), patch.object(baseline, 'Api', return_value=api), \
-                patch.object(baseline, 'application_integrity', side_effect=fixture_integrity), \
                 patch.object(baseline, 'application_common') as common, patch.object(baseline, 'checked', side_effect=command):
             baseline.staged_main(SimpleNamespace(stage='admit'), self.f.root, event, [self.f.entry], 'd' * 40)
             common.assert_called_once()
             admitted = read_outputs()
             self.assertEqual(admitted['result_name'], 'CI')
+            self.assertNotIn('mise_version', admitted)
             os.environ['BASELINE_PLAN'] = admitted['plan']
             for stage in ('preflight', 'install', 'static', 'tests'):
                 before = len(calls)
@@ -1272,6 +1303,10 @@ class ApplicationTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'base branch moved'):
                 baseline.staged_main(SimpleNamespace(stage='finalize'), self.f.root, event, [self.f.entry], 'd' * 40)
         self.assertEqual(sum(x[-1] == 'format' for x in calls), 1)
+        self.assertFalse(any('mise' in argv for argv in calls))
+        install = calls.index(['npm', 'install', '--global', 'npm@12.2.3'])
+        self.assertEqual(calls[install+1:install+3], [['node', '--version'], ['npm', '--version']])
+        self.assertEqual(calls[install+3][-1], 'install')  # First Astro helper runs npm ci.
 
     def test_capture_enforces_limits_while_process_is_running(self):
         self.assertEqual(baseline.checked([sys.executable, '-c', 'print("ok")'], self.directory, capture=True, capture_limit=3), b'ok\n')
@@ -1316,7 +1351,8 @@ class ApplicationTests(unittest.TestCase):
 
     def test_owned_tool_literals_are_fixed_data(self):
         values = baseline.literal_values()
-        self.assertEqual(values, {'actionlint_version': '1.7.12', 'actionlint_sha256': '8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8', 'mise_version': '2026.8.3', 'audit_version': '0.22.2'})
+        self.assertEqual(values, {'actionlint_version': '1.7.12', 'actionlint_sha256': '8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8', 'audit_version': '0.22.2'})
+        self.assertEqual(baseline.mise_version(), '2026.8.3')
         preset = json.loads((ROOT / 'renovate-config.json').read_text())
         self.assertNotIn('customManagers', preset)
 
