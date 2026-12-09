@@ -12,6 +12,9 @@ import baseline
 
 ORGANIZATION = "ForgingAlpha"
 HUMAN_REVIEW_RULE = 25795345
+ENROLLED_REVIEW = "dev-human-review-enrolled"
+OTHER_REVIEW = "dev-human-review-other"
+RENOVATE_PR_BYPASS = {"actor_type": "Integration", "actor_id": 2740, "bypass_mode": "pull_request"}
 BRANCHES = {"dev", "staging", "main"}
 
 
@@ -89,7 +92,25 @@ def names_designated_team(rule, team_id):
     return team_id in teams
 
 
-def verify_rule(rules, branch):
+def is_dev_review_twin(rule, detail, team_id, allow_enrolled):
+    baseline.require(isinstance(detail, dict) and detail.get("id") == rule["ruleset_id"]
+                     and detail.get("source_type") == "Organization" and detail.get("source") == ORGANIZATION
+                     and detail.get("target") == "branch" and detail.get("enforcement") == "active"
+                     and isinstance(detail.get("name"), str) and detail["name"], "invalid organization ruleset detail")
+    names_team = names_designated_team(rule, team_id)
+    name = detail["name"]
+    if name not in (ENROLLED_REVIEW, OTHER_REVIEW):
+        baseline.require(not names_team, "unexpected organization ruleset requires the designated team")
+        return False
+    baseline.require(allow_enrolled or name != ENROLLED_REVIEW, "native auto-merge is disabled on enrolled sites")
+    # GitHub can omit bypass_actors on a metadata read. Leo qualifies the full lists at cutover.
+    if "bypass_actors" in detail:
+        expected = [RENOVATE_PR_BYPASS] if name == ENROLLED_REVIEW else []
+        baseline.require(detail["bypass_actors"] == expected, "unexpected bypass actors on dev review twin")
+    return True
+
+
+def verify_rule(rules, branch, repository, get, *, allow_enrolled=True):
     baseline.require(all(isinstance(row, dict) and isinstance(row.get("type"), str)
                          and baseline.positive(row.get("ruleset_id")) for row in rules),
                      "effective rule identity is incomplete")
@@ -108,8 +129,12 @@ def verify_rule(rules, branch):
         baseline.require(isinstance(source_type, str) and source_type and isinstance(source, str) and source,
                          "effective pull request rule source is incomplete")
         org_rule = source_type == "Organization" and source == ORGANIZATION
-        if identity != HUMAN_REVIEW_RULE and (not org_rule or not names_designated_team(rule, review["team_id"])):
-            continue
+        if identity != HUMAN_REVIEW_RULE:
+            if not org_rule:
+                continue
+            detail = get(f"repos/{repository}/rulesets/{identity}?includes_parents=true")
+            if not is_dev_review_twin(rule, detail, review["team_id"], allow_enrolled):
+                continue
         baseline.require(org_rule, "designated rule has the wrong source")
         baseline.team_configuration([rule], review, canonical_patterns=True)
         team_rows = [row for row in rule["parameters"]["required_reviewers"]
@@ -138,7 +163,7 @@ def current_review():
     baseline.require(live.get("name") == branch and live.get("protected") is True
                      and live.get("commit", {}).get("sha") == tip, "protected branch identity or tip changed")
     rules = api.rules(name, branch)
-    identities = sorted(verify_rule(rules, branch))
+    identities = sorted(verify_rule(rules, branch, name, lambda path: api.get("/" + path)))
     receipt_ids = {"ruleset_ids": identities}
     if len(identities) == 1:
         receipt_ids["ruleset_id"] = identities[0]

@@ -66,7 +66,8 @@ automation without copying workflow logic between repositories.
   ordinary integration route through pull requests with exact-head CI. On enrolled sites,
   the Mend Renovate App may merge its own eligible PRs into `dev`. Leo reviews the
   dependency changes at promotion and merges the PR to `main`.
-- Dependabot supplies alerts. On enrolled sites Renovate opens the security PR.
+- Dependabot supplies alerts. On enrolled sites, Dependabot security updates stay
+  enabled until a hosted run shows Renovate opening a lockfile-only PR for a transitive npm alert.
   On the legacy security route, every eligible Dependabot proposal,
   whether its source targets `main` or `dev`, retains trusted classification of
   GitHub's official vulnerability-alert-to-pull-request association and the exact
@@ -132,8 +133,9 @@ automation never executes untrusted pull-request code.
   belongs before merge. No existing required check or enrolled consumer gate may
   be deferred. Main membership makes the resulting source active; execution
   observations do not add another activation decision.
-- Each update has one PR producer. Renovate handles GitHub vulnerability alerts
-  on the `renovate-dev` route. Dependabot handles remediation on the legacy security
+- Each normal update has one PR producer. During the `renovate-dev` pilot,
+  Renovate and Dependabot may both propose a security fix. Merge one correct fix
+  and close the duplicate. Dependabot handles remediation on the legacy security
   route and has zero normal PR capacity.
 - On the Dependabot security route, urgency may bypass cooldown and release batching, never CI, source
   provenance, exact-patch verification, current-base verification, CodeQL or
@@ -412,14 +414,17 @@ REQ-027, including its prior route during migration. Runtime and tool proposals
 retain their required locks and integrity checks. Each proposal follows REQ-024.
 The central and weekly presets disable both `automerge` and `platformAutomerge`.
 Only `renovate-dev` enables `automerge`, for eligible PRs into `dev` including
-separate majors. Renovate calls the PR merge API for a merge commit.
+separate majors. GitHub Actions updates automerge into `dev` after a minimum release
+age of 3 days (30 days for majors). Each package replacement waits for review in a separate
+PR with automerge disabled. Renovate calls the PR merge API for a merge commit.
 All three presets keep `platformAutomerge` disabled. Shared
 automation becomes active on protected `main` after its complete gates pass.
 
 #### REQ-013 - Immediate Security Updates
 
-In a `renovate-dev` repository, Dependabot alerts SHALL remain enabled and the
-organization security configuration SHALL disable Dependabot security updates.
+In a `renovate-dev` repository, Dependabot alerts SHALL remain enabled.
+Dependabot security updates SHALL remain enabled until a hosted run shows
+Renovate opening a lockfile-only PR for a transitive npm alert.
 Renovate SHALL open security PRs into `dev` from GitHub's Dependabot alerts
 through `vulnerabilityAlerts`, without release age or weekly batching.
 OSV remediation stays disabled. Production follows the reviewed promotion in REQ-014.
@@ -621,7 +626,7 @@ writes, deletion, and uncontrolled force pushes.
 **Fit:** Independent no-bypass rules enforce required CI, CodeQL, current-base
 state, merge shape, deletion, and non-fast-forward protection. The protected merge procedure in REQ-024
 retains these rules. Its single updater exception grants Mend Renovate a PR-only
-bypass on the two dev-only review and update rulesets. Agents and other updater
+bypass on the dev-only review and update rulesets for explicitly enrolled repositories. Agents and other updater
 Apps have no persistent-branch bypass. Merge queues remain disabled. Separately scoped tag
 rollout and deployment permissions do not confer branch or merge authority.
 Missing migration branches confer no creation authority; qualify these protections
@@ -677,14 +682,14 @@ coverage and updater access before transferring ownership. The control-plane
 operator SHALL record the authorized repository identities in the rollout's
 change record. A shared preset change SHALL account for all current inheritors
 and preserve the existing policy outside that recorded scope. Required CI validates
-the central presets, repository coverage and absence of overlapping ownership.
+the central presets, repository coverage and absence of overlapping normal-update ownership.
 Repositories using `renovate-config` or `renovate-weekly` SHALL keep a Dependabot
 inventory. CI checks its coverage of every surface and requires zero normal
 PR capacity. A `renovate-dev` repository SHALL omit both
 `.github/dependabot.yml` and `.github/dependabot.yaml`. Each enrolled repository
 selects its sole normal-update owner through its reviewed root Renovate config.
 Any explicit owner SHALL be `renovate`. Any explicit base SHALL match GitHub's
-observed default branch under the current route. A change of ownership leaves
+observed default branch under the current route. A change of normal-update ownership leaves
 no overlap or unmanaged interval.
 
 #### REQ-019 - Safe Generated-Lock Refresh
@@ -861,8 +866,21 @@ same-repository `renovate/**` branch into `dev` without human approval. The repo
 `renovate.json` SHALL extend `local>ForgingAlpha/.github:renovate-dev`. Every
 required check, including `CI` and the required workflow, SHALL pass on the
 current base. Review threads SHALL be resolved and the PR SHALL use a merge commit.
-The App's bypass is **for pull requests only** on `dev-human-review` and
-`dev-update-authority`. It has no bypass on `main`, `staging`, CI, required
+The App's bypass SHALL be granted per repository, never organization-wide.
+Leo SHALL copy the review and update rules from `25795345` and `25795380` into dev-only twins.
+`dev-human-review-enrolled` and `dev-update-authority-enrolled` SHALL include only the explicit
+repository list and retain the original actors plus Mend Renovate **for pull requests only**.
+`dev-human-review-other` and `dev-update-authority-other` SHALL cover all repositories
+excluding that list and retain only the original actors, with no Renovate bypass.
+Until Leo approves more, the list SHALL be limited to four sites (`alphaapps-site`,
+`analyzingalpha-site`, `turnkeyleads-site` and `layaslearninglab-site`). After a site's enrollment
+PR merges and its prerequisites are verified, Leo SHALL add it to both enrolled include lists
+and both other exclude lists together.
+Leo SHALL verify that each original and exactly its intended twin cover `dev` on one enrolled
+and one unenrolled repository. Only then SHALL he remove `refs/heads/dev` from the originals,
+preserving their `main` and `staging` coverage.
+
+The App has no bypass on `main`, `staging`, CI, required
 workflows, code scanning or branch safety. Under `renovate-branch-integrity`,
 only the App and organization admins MAY create or update `renovate/**`.
 Fix a broken update in a separate human-reviewed PR to `dev` and let Renovate

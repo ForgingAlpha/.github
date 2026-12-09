@@ -45,6 +45,7 @@ class API:
                             "source_type": "Organization", "enforcement": "active", "target": "branch",
                             "updated_at": "2026-08-01T10:00:00Z", "conditions": {},
                             "rules": [{"type": RULE["type"], "parameters": deepcopy(RULE["parameters"])}]}
+        self.twin_detail = dict(self.rule_detail, id=42, name="dev-human-review-other")
         digest, _ = protection.snapshot(self, REPO, "dev", self.rules)
         self.policy = dict(POLICY, ruleset_qualification={"observed_at": "2026-08-01T11:00:00Z", "sha256": digest})
         self.writes = []
@@ -74,6 +75,8 @@ class API:
     def get(self, path, fresh=False):
         if path == f"repos/{REPO}/rulesets/{RULE['ruleset_id']}?includes_parents=true":
             return deepcopy(self.rule_detail)
+        if path == f"repos/{REPO}/rulesets/42?includes_parents=true":
+            return deepcopy(self.twin_detail)
         if path == f"repos/{REPO}/rulesets/rule-suites/44?include_metadata=true":
             return deepcopy(self.rule_eval)
         if path == f"repos/{REPO}/pulls/13":
@@ -141,6 +144,15 @@ class ProofTests(unittest.TestCase):
             reviewer = row["parameters"]["required_reviewers"][0]
             with patch.dict(reviewer, minimum_approvals=2), self.assertRaisesRegex(ValueError, "human team approval"):
                 proof.collect(api, REPO, api.pull, POLICY)
+
+    def test_enrolled_twin_allows_manual_review_proof_only(self):
+        api = API()
+        api.rules = [dict(RULE, ruleset_id=42)]
+        api.twin_detail["name"] = "dev-human-review-enrolled"
+        self.assertEqual(proof.collect(api, REPO, api.pull, POLICY)["ruleset_ids"], [42])
+        api.arm()
+        with self.assertRaisesRegex(ValueError, "native auto-merge is disabled on enrolled sites"):
+            proof.collect(api, REPO, api.pull, POLICY)
 
     def test_manual_path_checks_review_without_requiring_arm(self):
         api = API()

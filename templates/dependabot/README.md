@@ -2,8 +2,8 @@
 
 Use these zero-capacity Dependabot inventories only in repositories outside
 the `renovate-dev` route. In a `renovate-dev` repository, omit the Dependabot
-YAML, keep GitHub alerts enabled and disable Dependabot security updates through
-the organization security configuration. Renovate opens the security PRs.
+YAML and keep GitHub alerts enabled. Keep Dependabot security updates enabled
+until a hosted run shows Renovate opening a lockfile-only PR for a transitive npm alert.
 
 For a legacy repository, select a template through the
 [operator checklist](../../docs/operator-checklist.md#dependency-proposal-enrollment).

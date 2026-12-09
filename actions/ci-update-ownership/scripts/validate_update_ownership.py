@@ -337,15 +337,18 @@ def validate_dev_preset(config: dict[str, Any]) -> None:
         {"matchBaseBranches": ["!/^dev$/"], "enabled": False, "automerge": False},
         {"matchBaseBranches": ["/^dev$/"], "automerge": True, "automergeType": "pr",
          "automergeStrategy": "merge-commit", "updateNotScheduled": True},
+        {"matchManagers": ["github-actions"], "matchDepTypes": ["action", "workflow"],
+         "matchUpdateTypes": ["minor", "patch", "pin", "digest", "pinDigest"], "minimumReleaseAge": "3 days"},
+        {"matchUpdateTypes": ["replacement"], "automerge": False, "groupName": None},
     ]
     rules = config["packageRules"]
     if not isinstance(rules, list) or len(rules) != len(expected):
-        raise OwnershipError("renovate-dev requires the non-dev guard followed by the dev PR merge rule")
+        raise OwnershipError("renovate-dev requires the non-dev guard, dev PR merge, Actions age and replacement rules")
     for rule, policy in zip(rules, expected):
         if (not isinstance(rule, dict) or set(rule) != set(policy) | {"description"}
                 or not isinstance(rule["description"], str)
                 or any(type(rule[key]) is not type(value) or rule[key] != value for key, value in policy.items())):
-            raise OwnershipError("renovate-dev package rule differs from the required guard or dev PR merge policy")
+            raise OwnershipError("renovate-dev package rule differs from the required policy or rule order")
 
 
 def regular_file_present(path: Path) -> bool:

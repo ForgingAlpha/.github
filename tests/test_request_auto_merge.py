@@ -7,6 +7,7 @@ import importlib.util
 import json
 from pathlib import Path
 import unittest
+from unittest.mock import patch
 
 import yaml
 
@@ -152,10 +153,15 @@ class GitHub:
 class RequestTests(unittest.TestCase):
     def test_dev_twin_still_requires_qualified_bypass_free_native_route(self):
         api = GitHub(team_rule=42)
-        self.assertTrue(api.run(mutate=False))
-        api.rows[f"{PREFIX}/rulesets/42?includes_parents=true"]["bypass_actors"] = [
-            {"actor_type": "Integration", "actor_id": 2740, "bypass_mode": "pull_request"}]
-        self.assert_refused(api)
+        detail = api.rows[f"{PREFIX}/rulesets/42?includes_parents=true"]
+        detail["name"] = "dev-human-review-other"
+        armer.live_rules(api, REPO, api.policy)
+        renovate = {"actor_type": "Integration", "actor_id": 2740, "bypass_mode": "pull_request"}
+        for overrides in ({"bypass_actors": [renovate]}, {"name": "dev-human-review"},
+                          {"name": "dev-human-review-enrolled"},
+                          {"name": "dev-human-review-enrolled", "bypass_actors": [renovate]}):
+            with self.subTest(overrides=overrides), patch.dict(detail, overrides):
+                self.assert_refused(api)
 
     def assert_refused(self, api):
         with self.assertRaises((ValueError, armer.security.PolicyError)):

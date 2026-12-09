@@ -137,13 +137,20 @@ class UpdateOwnershipTest(unittest.TestCase):
         for changes in ({"automerge": True}, {"platformAutomerge": True}, {"osvVulnerabilityAlerts": True},
                         {"extends": [update_ownership.WEEKLY_PRESET]}, {"baseBranchPatterns": ["main", "dev"]},
                         {"vulnerabilityAlerts": {"enabled": 1}}, {"description": None}, {"extra": True},
-                        {"packageRules": dev["packageRules"][1:]}, {"packageRules": dev["packageRules"][::-1]}):
+                        {"packageRules": dev["packageRules"][1:]}, {"packageRules": dev["packageRules"][::-1]},
+                        {"packageRules": dev["packageRules"][:-1]}):
             with self.subTest(changes=changes), self.assertRaises(update_ownership.OwnershipError):
                 update_ownership.validate_dev_preset(dict(dev, **changes))
         for index, changes in ((0, {"enabled": 0}), (0, {"automerge": True}), (1, {"matchBaseBranches": ["main"]}),
                                (1, {"automergeType": "branch"}), (1, {"platformAutomerge": False}),
                                (1, {"automergeStrategy": "squash"}), (1, {"automerge": 1}),
-                               (1, {"updateNotScheduled": False}), (1, {"description": {}})):
+                               (1, {"updateNotScheduled": False}), (1, {"description": {}}),
+                               (2, {"matchManagers": ["npm"]}), (2, {"matchDatasources": ["github-tags"]}),
+                               (2, {"matchDepTypes": ["action"]}), (2, {"matchDepTypes": ["workflow"]}),
+                               (2, {"matchDepTypes": ["action", "workflow", "docker"]}),
+                               (2, {"matchUpdateTypes": dev["packageRules"][2]["matchUpdateTypes"] + ["major"]}),
+                               (2, {"minimumReleaseAge": "1 day"}), (3, {"matchUpdateTypes": ["minor"]}),
+                               (3, {"automerge": True}), (3, {"groupName": "weekly dependencies"})):
             changed = copy.deepcopy(dev)
             changed["packageRules"][index].update(changes)
             with self.subTest(changes=changes), self.assertRaises(update_ownership.OwnershipError):
