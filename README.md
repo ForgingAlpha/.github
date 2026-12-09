@@ -392,7 +392,7 @@ Renovate SHALL evaluate normal updates daily and use these minimum release ages.
 | --- | --- | --- |
 | Patch | 3 days | Weekly batch |
 | Minor | 7 days | Weekly batch |
-| Refresh of an existing digest | No semantic release cooldown | Weekly batch |
+| Refresh of an existing digest | No semantic release cooldown | Weekly batch, except for exact Rust compiler images under REQ-018 |
 | Major | 30 days | Separate PR per upgrade, eligible any day |
 
 Renovate SHALL group eligible weekly updates on one branch per repository and
@@ -1880,9 +1880,9 @@ disables the `mise` manager. The image rules match `docker` dependencies in
 `dockerfile`, `docker-compose` and `github-actions`. They recognize `rust` on
 its own or under `library/`, an official architecture namespace or `rustlang/`.
 These names may have a `docker.io/`, `index.docker.io/`, `registry-1.docker.io/`
-or REQ-018 mirror prefix. Only same-tag pins and digest refreshes on
-exact compiler tags pass those rules. Both `renovate-weekly` and `renovate-dev`
-inherit them.
+or REQ-018 mirror prefix. Only same-tag pins and digest refreshes on exact
+compiler tags are eligible, and they can open on any run without a minimum
+release age. Both `renovate-weekly` and `renovate-dev` inherit these rules.
 
 The preset implements [REQ-012](#req-012---normal-update-cooldown).
 Renovate groups eligible patches, minors and digest refreshes across managers

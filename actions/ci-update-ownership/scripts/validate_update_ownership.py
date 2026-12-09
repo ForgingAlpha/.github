@@ -274,6 +274,8 @@ def validate_central_preset(config: dict[str, Any]) -> None:
             "matchCurrentValue": r"/^[0-9]+\.[0-9]+\.[0-9]+(?:-[a-z0-9]+(?:[.-][a-z0-9]+)*)?$/",
             "matchUpdateTypes": ["pin", "pinDigest", "digest"],
             "matchJsonata": ["newValue = currentValue"],
+            "groupName": None,
+            "schedule": ["at any time"],
             "enabled": True,
         },
         "Node engine": {
@@ -308,8 +310,9 @@ def validate_central_preset(config: dict[str, Any]) -> None:
     missing = set(admitted_rules) - set(observed)
     if missing:
         raise OwnershipError(f"central Renovate preset is missing required rules: {', '.join(sorted(missing))}")
-    if observed.index("Rust compiler image") > observed.index("exact Rust image pin"):
-        raise OwnershipError("Rust compiler image exclusion must precede its exact-tag pin rule")
+    for name in ("weekly batch", "Rust compiler image"):
+        if observed.index(name) > observed.index("exact Rust image pin"):
+            raise OwnershipError(f"{name} rule must precede the exact Rust image pin rule")
     if observed[-1] != "first-party Action":
         raise OwnershipError("first-party Action exclusion must be the final package rule")
     if observed[-2] != "Node engine":

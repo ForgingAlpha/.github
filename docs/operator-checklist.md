@@ -365,7 +365,8 @@ For the central and weekly presets, retain the existing enrollment procedure.
   config for the REQ-018 Rust exclusions. Verify that dependencies from the
   `rust-version` datasource get no updates. For the covered image names and managers,
   verify that only same-tag pins and digest refreshes on exact compiler tags are
-  eligible. Moving and tagless references get no updates.
+  eligible and that they can open outside the weekly batch without a minimum release age.
+  Moving and tagless references get no updates.
 - At setup and cutover, verify the dependency graph and Dependabot alerts are
   enabled. For `renovate-dev`, verify both Dependabot YAML files are absent and the
   organization keeps Dependabot security updates enabled until the [hosted pilot meets REQ-013](../README.md#req-013---immediate-security-updates).

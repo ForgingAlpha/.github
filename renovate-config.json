@@ -76,6 +76,8 @@
       "matchCurrentValue": "/^[0-9]+\\.[0-9]+\\.[0-9]+(?:-[a-z0-9]+(?:[.-][a-z0-9]+)*)?$/",
       "matchUpdateTypes": ["pin", "pinDigest", "digest"],
       "matchJsonata": ["newValue = currentValue"],
+      "groupName": null,
+      "schedule": ["at any time"],
       "enabled": true
     },
     {

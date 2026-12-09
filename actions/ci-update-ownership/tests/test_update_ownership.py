@@ -420,7 +420,11 @@ class UpdateOwnershipTest(unittest.TestCase):
                 {"matchManagers": [*managers, "kubernetes"]},
             ]
             if exact_tag:
-                changes.extend([{"matchUpdateTypes": same_tag_pins[:-1]}, {"matchJsonata": ["true"]}])
+                changes.extend([
+                    {"matchUpdateTypes": same_tag_pins[:-1]}, {"matchJsonata": ["true"]},
+                    {"schedule": ["* 0-5 * * 2"]}, {"groupName": "weekly dependencies"},
+                    {"minimumReleaseAge": "3 days"},
+                ])
             for manager in managers:
                 changes.append({"matchManagers": [name for name in managers if name != manager]})
             for change in changes:
@@ -434,7 +438,7 @@ class UpdateOwnershipTest(unittest.TestCase):
             if datasource == "docker":
                 required.extend(["matchManagers", "matchPackageNames", "matchUpdateTypes"])
             if exact_tag:
-                required.extend(["matchCurrentValue", "matchJsonata"])
+                required.extend(["matchCurrentValue", "matchJsonata", "schedule", "groupName"])
             for key in required:
                 with self.subTest(datasource=datasource, exact_tag=exact_tag, removed=key):
                     changed = copy.deepcopy(valid)
@@ -451,13 +455,18 @@ class UpdateOwnershipTest(unittest.TestCase):
                     with self.assertRaises(update_ownership.OwnershipError):
                         update_ownership.validate_central_preset(changed)
 
-    def test_rust_image_pin_rule_must_follow_image_exclusion(self):
+    def test_rust_image_pin_rule_must_follow_weekly_batch_and_image_exclusion(self):
         config = update_ownership.load_json(PRESET)
         rules = config["packageRules"]
-        deny, allow = [i for i, rule in enumerate(rules) if rule.get("matchDatasources") == ["docker"]]
-        rules[deny], rules[allow] = rules[allow], rules[deny]
-        with self.assertRaisesRegex(update_ownership.OwnershipError, "must precede its exact-tag"):
-            update_ownership.validate_central_preset(config)
+        pin = next(rule for rule in rules if "matchCurrentValue" in rule)
+        weekly = next(rule for rule in rules if rule.get("groupSlug") == "weekly-dependencies")
+        exclusion = next(rule for rule in rules if rule.get("matchDatasources") == ["docker"] and not rule["enabled"])
+        for later in (weekly, exclusion):
+            with self.subTest(rule=later["description"]):
+                reordered = [rule for rule in rules if rule != later]
+                reordered.insert(reordered.index(pin) + 1, later)
+                with self.assertRaisesRegex(update_ownership.OwnershipError, "must precede the exact Rust image pin"):
+                    update_ownership.validate_central_preset(dict(config, packageRules=reordered))
 
     def test_rust_compiler_image_tags(self):
         config = update_ownership.load_json(PRESET)
@@ -517,7 +526,9 @@ class UpdateOwnershipTest(unittest.TestCase):
         valid = update_ownership.load_json(PRESET)
         rules = valid["packageRules"]
         weekly = next(rule for rule in rules if rule.get("groupSlug") == "weekly-dependencies")
-        self.assertEqual([r["groupName"] for r in rules if "groupName" in r], [None, "weekly dependencies"])
+        self.assertEqual([rule for rule in rules if rule.get("groupName")], [weekly])
+        ungrouped = [rule["matchUpdateTypes"] for rule in rules if "groupName" in rule and rule["groupName"] is None]
+        self.assertCountEqual(ungrouped, [["major"], ["pin", "pinDigest", "digest"]])
         for key, value in (
             ("schedule", ["* * * * 2"]), ("matchUpdateTypes", ["patch"]),
             ("matchManagers", ["npm"]), ("updateNotScheduled", 0), ("updateNotScheduled", True),
