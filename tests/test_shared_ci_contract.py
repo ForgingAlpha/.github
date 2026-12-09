@@ -254,6 +254,12 @@ class SharedCiContractTest(unittest.TestCase):
                     "HOW: gate ci-github-actions on steps.github_actions_safety.outputs.run.",
                 )
 
+    def test_language_actions_pass_the_event_default_branch_to_coverage(self):
+        for path in LANGUAGE_ACTIONS:
+            with self.subTest(action=path.parent.name):
+                _, step = self.require_uses_step(path, "ForgingAlpha/.github/actions/ci-dependabot-coverage@main")
+                self.assertEqual(step["with"]["default-branch"], "${{ github.event.repository.default_branch }}")
+
     def test_code_repo_composites_run_dependency_review_before_language_checks(self):
         for path in CODE_ACTIONS:
             with self.subTest(path=path.relative_to(ROOT).as_posix()):

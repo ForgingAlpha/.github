@@ -2,6 +2,7 @@
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "description": "ForgingAlpha dev-automerge preset: Renovate merges its own eligible dependency PRs into dev once required checks pass; never any other branch. main changes only through a PR that Leo reviews and merges.",
   "extends": ["local>ForgingAlpha/.github:renovate-config"],
+  "ignorePaths": ["**/node_modules/**", "**/bower_components/**", "**/vendor/**", "**/examples/**"],
   "baseBranchPatterns": ["dev"],
   "vulnerabilityAlerts": { "enabled": true },
   "packageRules": [

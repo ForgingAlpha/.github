@@ -684,6 +684,15 @@ class ApplicationTests(unittest.TestCase):
         event = self.f.event()
         api = FakeApi(self.f)
         api.live["head"]["ref"] = event["pull_request"]["head"]["ref"] = "hotfix/site"
+        agent = {"login": "forgingalpha-agent-credential[bot]", "type": "Bot", "id": 301467149}
+        event["pull_request"]["user"] = agent
+        for author in (None, {"login": "human", "type": "User", "id": 42}, dict(agent, id=42),
+                       dict(agent, type="User"), dict(agent, login="other[bot]")):
+            with self.subTest(author=author), patch.dict(api.live, user=author), self.assertRaisesRegex(
+                    ValueError, "must be authored by forgingalpha-agent-credential"):
+                baseline.prove_pr(api, event, self.f.entry)
+        api.reads.clear()
+        api.live["user"] = agent
         self.assertEqual(baseline.prove_pr(api, event, self.f.entry), ("main", self.f.base, self.f.head))
         self.assertEqual(api.reads, [f'/repos/{self.f.entry["repository"]}/pulls/1',
                                      f'/repos/{self.f.entry["repository"]}/branches/main'])
@@ -1177,7 +1186,8 @@ class ApplicationTests(unittest.TestCase):
             self.assertEqual(sum(owner in command for command in joined), 1, owner)
         self.assertFalse(any('lint_markdown.mjs' in command for command in joined))
         self.assertFalse(any('verify-ci-admission' in command for command in joined))
-        self.assertTrue(any('--default-branch dev' in command for command in joined))
+        for owner in ('check_dependabot_coverage.py', 'validate_update_ownership.py'):
+            self.assertIn('--default-branch dev', next(command for command in joined if owner in command))
         for (argv, cwd, *rest), _ in calls:
             self.assertIn(cwd, (self.f.root, baseline.SOURCE))
 

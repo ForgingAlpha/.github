@@ -870,14 +870,14 @@ protected `dev` base. Every required check on the current revision and base, inc
   after the 30-day minimum release age. Renovate SHALL use the PR merge API with a merge
   commit. REQ-012 retains the review hold for replacements.
 - Dependabot security PRs SHALL satisfy REQ-013 and receive designated team approval of
-  the exact head. A human merges the PR, or GitHub native auto-merge completes it after
-  approval where enabled. No App merges these PRs. Dependabot's bypass applies only when
+  the exact head. A human merges the approved PR. Dependabot's bypass applies only when
   Dependabot is the acting identity. GitHub retired the `@dependabot merge` command on
   January 27, 2026. [GitHub changelog](https://github.blog/changelog/2026-01-27-changes-to-github-dependabot-pull-request-comment-commands/)
 
 Leo SHALL create two active organization branch rulesets once for all repositories
-(`~ALL`), targeting only `refs/heads/dev`. In the GitHub UI, copy the rules and existing
-actors from `25795345` to `dev-human-review` and from `25795380` to `dev-update-authority`.
+(`~ALL`), targeting only `refs/heads/dev`. In the GitHub UI, copy the rules
+from `25795345` to `dev-human-review` and from `25795380` to `dev-update-authority`.
+Copy inherited non-App bypass actors from `25795380` and record their exact types, IDs and modes.
 The agent token cannot read the originals' actors. On each ruleset, the only Integration
 bypasses SHALL be Mend Renovate (`2740`) and Dependabot (`29110`, slug `dependabot`,
 owner `github`), both **For pull requests only**. Leo SHALL verify overlap on a repository with `dev`,

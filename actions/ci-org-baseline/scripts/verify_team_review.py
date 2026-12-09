@@ -15,6 +15,9 @@ HUMAN_REVIEW_RULE = 25795345
 DEV_REVIEW = "dev-human-review"
 RENOVATE_APP_ID = 2740
 DEPENDABOT_APP_ID = 29110
+# At cutover Leo fills this tuple with the inherited (actor_type, actor_id, bypass_mode)
+# entries copied from ruleset 25795380 and records them in docs/operator-checklist.md.
+INHERITED_BYPASS_ACTORS = ()
 BRANCHES = {"dev", "staging", "main"}
 
 
@@ -87,7 +90,9 @@ def names_designated_team(rule, team_id):
         reviewer = row.get("reviewer") if isinstance(row, dict) else None
         baseline.require(isinstance(reviewer, dict) and baseline.positive(reviewer.get("id"))
                          and isinstance(reviewer.get("type"), str) and reviewer["type"], "malformed required reviewer")
-        if reviewer["type"] == "Team":
+        minimum = row.get("minimum_approvals")
+        baseline.require(type(minimum) is int and 0 <= minimum <= 10, "invalid minimum_approvals for required reviewer")
+        if reviewer["type"] == "Team" and minimum > 0:
             teams.add(reviewer["id"])
     return team_id in teams
 
@@ -113,16 +118,16 @@ def is_dev_review(rule, detail, team_id):
     if "bypass_actors" in detail:
         actors = detail["bypass_actors"]
         baseline.require(isinstance(actors, list), "invalid dev-human-review bypass list")
-        app_ids = []
+        remaining = [("Integration", RENOVATE_APP_ID, "pull_request"),
+                     ("Integration", DEPENDABOT_APP_ID, "pull_request"), *INHERITED_BYPASS_ACTORS]
         for actor in actors:
-            baseline.require(isinstance(actor, dict) and isinstance(actor.get("actor_type"), str)
-                             and actor["actor_type"], "missing bypass actor type")
-            if actor["actor_type"] == "Integration":
-                baseline.require(baseline.positive(actor.get("actor_id")) and actor.get("bypass_mode") == "pull_request",
-                                 "dev-human-review requires pull-request-only App bypasses")
-                app_ids.append(actor["actor_id"])
-        baseline.require(len(app_ids) == 2 and set(app_ids) == {RENOVATE_APP_ID, DEPENDABOT_APP_ID},
-                         "expected only the Renovate and Dependabot App bypasses")
+            baseline.require(isinstance(actor, dict) and "actor_id" in actor
+                             and (actor["actor_id"] is None or type(actor["actor_id"]) is int),
+                             "invalid dev-human-review bypass actor identity")
+            entry = (actor.get("actor_type"), actor["actor_id"], actor.get("bypass_mode"))
+            baseline.require(entry in remaining, "unexpected or duplicate dev-human-review bypass actor or mode")
+            remaining.remove(entry)
+        baseline.require(not remaining, "missing required dev-human-review bypass actor")
     return True
 
 

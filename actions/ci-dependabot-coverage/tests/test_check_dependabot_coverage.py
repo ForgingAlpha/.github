@@ -88,7 +88,7 @@ class CheckDependabotCoverageTest(unittest.TestCase):
         return path
 
     def validate(self):
-        return checker.validate(self.root, self.root / ".github" / "dependabot.yml")
+        return checker.validate(self.root, self.root / ".github" / "dependabot.yml", "dev")
 
     def test_missing_config_fails_for_each_detected_surface(self):
         fixtures = [
@@ -121,12 +121,16 @@ class CheckDependabotCoverageTest(unittest.TestCase):
 
     def test_only_valid_dev_wrappers_cover_surfaces_without_dependabot(self):
         good = "local>ForgingAlpha/.github:renovate-dev"
-        self.write_text("package.json", "{}")
+        self.write_text("tests/browser/package.json", "{}")
         for options in ({}, {"$schema": "url", "enabled": False}, {"dependencyDashboardApproval": True}):
             self.write_text("renovate.json", json.dumps({"extends": [good], **options}))
             with redirect_stdout(io.StringIO()) as output:
-                self.assertEqual(checker.main(["--root", str(self.root)]), 0)
+                self.assertEqual(checker.main(["--root", str(self.root), "--default-branch", "dev"]), 0)
             self.assertIn("Renovate owns every dependency surface", output.getvalue())
+        for branch_args in ([], ["--default-branch", "main"]):
+            with self.subTest(branch_args=branch_args), redirect_stderr(io.StringIO()) as errors:
+                self.assertEqual(checker.main(["--root", str(self.root), *branch_args]), 1)
+                self.assertIn("requires dev as the repository default branch", errors.getvalue())
         for raw in ("{", "[]", "{}", json.dumps({"extends": good}), json.dumps({"extends": [good, good]}),
                     json.dumps({"extends": ["local>Other/.github:renovate-dev"]})):
             self.write_text("renovate.json", raw)
@@ -376,15 +380,19 @@ class CheckDependabotCoverageTest(unittest.TestCase):
         self.write_text("renovate.json", '{"extends":["local>ForgingAlpha/.github:renovate-dev"]}')
         steps = yaml.safe_load(ACTION.read_text())["runs"]["steps"]
         check = next(step for step in steps if step["name"] == "Validate Dependabot coverage")
+        self.assertEqual(check["env"]["DEFAULT_BRANCH"], "${{ inputs.default-branch }}")
         env = dict(os.environ, PYTHONHOME=str(self.root), GITHUB_ACTION_PATH=str(ACTION.parent),
-                   DEPENDABOT_CONFIG_PATH=".github/dependabot.yml", DEPENDABOT_COVERAGE_MODE="fail")
+                   DEFAULT_BRANCH="dev", DEPENDABOT_CONFIG_PATH=".github/dependabot.yml", DEPENDABOT_COVERAGE_MODE="fail")
         result = subprocess.run(["bash", "-c", check["run"]], cwd=self.root, env=env, text=True, capture_output=True)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("Renovate owns every dependency surface", result.stdout)
 
     def test_parent_ci_dogfoods_dependabot_coverage_action(self):
         workflow_text = WORKFLOW.read_text(encoding="utf-8")
-
+        workflow = yaml.safe_load(workflow_text)
+        caller = next(step for job in workflow["jobs"].values() for step in job.get("steps", [])
+                      if step.get("uses") == "./actions/ci-dependabot-coverage")
+        self.assertEqual(caller["with"]["default-branch"], "${{ github.event.repository.default_branch }}")
         self.assertIn(
             "uses: ./actions/ci-dependabot-coverage",
             workflow_text,

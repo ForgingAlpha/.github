@@ -70,7 +70,8 @@ print(json.dumps(result))
         live = {side: {"repo": {"full_name": name, "id": int(rid)}, "ref": ref, "sha": sha}
                 for side, name, rid, ref, sha in (("base", repo, repo_id, target, BASE),
                                                    ("head", source, source_id, head, HEAD))}
-        live.update(state="open", number=7)
+        live.update(state="open", number=7, user={"login": "forgingalpha-agent-credential[bot]", "type": "Bot",
+                                                  "id": 301467149})
         prefix = "repos/" + repo
         rows = {f"{prefix}/pulls/7": live}
         for ref, sha in ((target, BASE), (head, HEAD), ("dev", HEAD)):
@@ -122,7 +123,7 @@ print(json.dumps(result))
         self.expect(False, source="contributor/site", source_id=CONSUMER_ID)
         self.expect(False, source=SITE, source_id="22")
 
-    def test_hotfix_binds_only_the_open_pr_and_protected_main(self):
+    def test_hotfix_binds_live_author_open_pr_and_protected_main(self):
         pr = f"repos/{SITE}/pulls/7"
         main = f"repos/{SITE}/branches/main"
         for route in ("direct", "staged"):
@@ -131,7 +132,12 @@ print(json.dumps(result))
                     self.assertEqual(GUARD.operation(route, "main", head, True), "hotfix")
                     self.assertEqual(self.expect(True, route=route, head=head), [])
                     self.assertEqual((self.root / "queries").read_text().splitlines(), [pr, main])
-            for change in (lambda rows: rows[pr]["head"].update(sha=BASE),
+            for change in (lambda rows: rows[pr].pop("user"),
+                           lambda rows: rows[pr].update(user={"login": "human", "type": "User", "id": 42}),
+                           lambda rows: rows[pr]["user"].update(id=42),
+                           lambda rows: rows[pr]["user"].update(login="other[bot]"),
+                           lambda rows: rows[pr]["user"].update(type="User"),
+                           lambda rows: rows[pr]["head"].update(sha=BASE),
                            lambda rows: rows[pr].update(state="closed"),
                            lambda rows: rows[main]["commit"].update(sha=HEAD),
                            lambda rows: rows[main].update(protected=False)):

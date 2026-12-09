@@ -154,6 +154,8 @@ runs:
     - name: Validate Dependabot coverage
       if: ${{ github.repository != 'ForgingAlpha/.github' }}
       uses: ForgingAlpha/.github/actions/ci-dependabot-coverage@main
+      with:
+        default-branch: ${{ github.event.repository.default_branch }}
 
     - name: Review dependency changes
       if: ${{ github.repository != 'ForgingAlpha/.github' && github.event_name == 'pull_request' }}
