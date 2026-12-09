@@ -830,7 +830,8 @@ repository list and retain the original actors plus Mend Renovate **for pull req
 `dev-human-review-other` and `dev-update-authority-other` SHALL cover all repositories
 excluding that list and retain only the original actors, with no Renovate bypass.
 Until Leo approves more, the list SHALL be limited to four sites (`alphaapps-site`,
-`analyzingalpha-site`, `turnkeyleads-site` and `layaslearninglab-site`). After a site's enrollment
+`analyzingalpha-site`, `turnkeyleads-site` and `layaslearninglab-site`). Adding a site to the verifier's
+`ENROLLED_SITES` list in `verify_team_review.py` SHALL require a reviewed change. After a site's enrollment
 PR merges and its prerequisites are verified, Leo SHALL add it to both enrolled include lists
 and both other exclude lists together.
 Leo SHALL verify that each original and exactly its intended twin cover `dev` on one enrolled
@@ -1807,8 +1808,9 @@ For an enrolled dev-default site, use this complete root `renovate.json` to sele
 
 The dev preset owns the base selection, the non-dev guard and the two PR types
 (routine and security). The wrapper permits only an optional `$schema` string
-and the Renovate pause controls `"enabled": false` or `"dependencyDashboardApproval": true`.
-The latter holds new proposals for dashboard approval. To freeze production,
+and two Renovate pause controls. `"dependencyDashboardApproval": true` holds only new
+routine proposals for dashboard approval. `"enabled": false` stops all Renovate
+updates, including security automerge. To freeze production,
 hold the promotion to `main`.
 
 Required CI checks the consumer's root config with `ci-update-ownership` and
@@ -2332,7 +2334,7 @@ jobs protect plan authority, not helper files after a consumer lifecycle script 
 | `ci-alphaapps-policy` | Source-truth baseline structure and fail-closed human CODEOWNERS boundaries |
 | `ci-markdown` | Locked validation of tracked Markdown under repository policy on Linux |
 | `ci-github-actions` | Actionlint, immutable refs, permissions, and trigger safety |
-| `ci-dependabot-coverage` | Coverage through `renovate-dev` alone or per-surface Dependabot inventory. Both `renovate-config` and `renovate-weekly` require zero-limit inventory. |
+| `ci-dependabot-coverage` | Coverage through `renovate-dev` alone or per-surface Dependabot inventory. Both `renovate-config` and `renovate-weekly` require an inventory. `ci-update-ownership` enforces the zero limit. |
 | `ci-update-ownership` | Reviewed Renovate preset, target branch and absence of overlapping updater authority |
 | `ci-runtime-profile` | Exact consumer mise projection against the central assigned runtime tuple |
 | `ci-dependency-review` | Mandatory PR vulnerability review and central approved-license policy |

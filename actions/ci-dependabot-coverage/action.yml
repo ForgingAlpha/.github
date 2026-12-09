@@ -12,7 +12,7 @@
 #         - uses: ForgingAlpha/.github/actions/ci-dependabot-coverage@main
 
 name: CI Dependabot Coverage
-description: Check dependency surfaces against renovate-dev alone or Dependabot inventory. The renovate-config and renovate-weekly presets require zero-limit inventory.
+description: Check dependency surfaces against renovate-dev alone or Dependabot inventory. The renovate-config and renovate-weekly presets require an inventory. ci-update-ownership enforces the zero limit.
 
 inputs:
   mode:

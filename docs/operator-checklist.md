@@ -307,6 +307,7 @@ These additional steps apply only when the classified source merges into dev.
   Verify Mend can read Dependabot alerts and opens a security PR without a release age.
 - Leo makes the ruleset changes. Grant the bypass per repository, never organization-wide.
   Until Leo approves more, the explicit list may contain at most the four sites above.
+  Adding a site to `ENROLLED_SITES` in `verify_team_review.py` requires a reviewed change.
   Add each site only after its enrollment PR merges and its prerequisites are verified.
 - Copy the protections from review rule `25795345` and update rule `25795380` to dev-only twins.
   Include only the list in `dev-human-review-enrolled` and `dev-update-authority-enrolled`.
@@ -328,8 +329,8 @@ These additional steps apply only when the classified source merges into dev.
 - Verify normal release ages, separate majors and Tuesday batch creation. Check that
   GitHub Actions updates automerge into `dev` after 3 days (30 for majors) and each package
   replacement waits for review in a separate PR. Open dev PRs may rebase after the window.
-  To pause Renovate set `"enabled": false`,
-  or use `"dependencyDashboardApproval": true` to hold new proposals. To freeze
+  Use `"dependencyDashboardApproval": true` to hold only new routine proposals.
+  Set `"enabled": false` to stop all Renovate updates, including security automerge. To freeze
   production, hold the promotion to `main`. Review dependencies, CodeQL, Copilot
   and the release browser matrix on that PR. Workers Builds deploys only `main`.
 
