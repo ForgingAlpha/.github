@@ -20,6 +20,13 @@
       "matchUpdateTypes": ["replacement"],
       "automerge": false,
       "groupName": null
+    },
+    {
+      "description": "Require human review for GitHub Actions digest pins and refreshes",
+      "matchManagers": ["github-actions"],
+      "matchUpdateTypes": ["digest", "pinDigest"],
+      "automerge": false,
+      "groupName": null
     }
   ]
 }

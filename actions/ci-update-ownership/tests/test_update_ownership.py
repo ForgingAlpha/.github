@@ -134,12 +134,13 @@ class UpdateOwnershipTest(unittest.TestCase):
     def test_dev_preset_exact_policy(self):
         dev = update_ownership.load_json(ROOT / "renovate-dev.json")
         update_ownership.validate_dev_preset(dev)
+        rules = dev["packageRules"]
         for changes in ({"automerge": True}, {"platformAutomerge": True}, {"osvVulnerabilityAlerts": True},
                         {"extends": [update_ownership.WEEKLY_PRESET]}, {"baseBranchPatterns": ["main", "dev"]},
                         {"vulnerabilityAlerts": {"enabled": 1}}, {"description": None}, {"extra": True},
                         {"ignorePaths": dev["ignorePaths"] + ["**/tests/**"]}, {"ignorePaths": []},
-                        {"packageRules": dev["packageRules"][1:]}, {"packageRules": dev["packageRules"][::-1]},
-                        {"packageRules": dev["packageRules"][:-1]}):
+                        {"packageRules": rules[1:]}, {"packageRules": rules[::-1]},
+                        {"packageRules": rules[:-1]}, {"packageRules": [rules[-1], *rules[:-1]]}):
             with self.subTest(changes=changes), self.assertRaises(update_ownership.OwnershipError):
                 update_ownership.validate_dev_preset(dict(dev, **changes))
         for index, changes in ((0, {"enabled": 0}), (0, {"automerge": True}), (1, {"matchBaseBranches": ["main"]}),
@@ -149,9 +150,13 @@ class UpdateOwnershipTest(unittest.TestCase):
                                (2, {"matchManagers": ["npm"]}), (2, {"matchDatasources": ["github-tags"]}),
                                (2, {"matchDepTypes": ["action"]}), (2, {"matchDepTypes": ["workflow"]}),
                                (2, {"matchDepTypes": ["action", "workflow", "docker"]}),
-                               (2, {"matchUpdateTypes": dev["packageRules"][2]["matchUpdateTypes"] + ["major"]}),
+                               (2, {"matchUpdateTypes": rules[2]["matchUpdateTypes"] + ["major"]}),
                                (2, {"minimumReleaseAge": "1 day"}), (3, {"matchUpdateTypes": ["minor"]}),
-                               (3, {"automerge": True}), (3, {"groupName": "weekly dependencies"})):
+                               (3, {"automerge": True}), (3, {"groupName": "weekly dependencies"}),
+                               (4, {"matchManagers": ["github-actions", "dockerfile"]}),
+                               (4, {"matchUpdateTypes": ["digest"]}), (4, {"matchUpdateTypes": ["pinDigest"]}),
+                               (4, {"matchUpdateTypes": ["digest", "pinDigest", "pin"]}),
+                               (4, {"enabled": False}), (4, {"automerge": True}), (4, {"groupName": "weekly dependencies"})):
             changed = copy.deepcopy(dev)
             changed["packageRules"][index].update(changes)
             with self.subTest(changes=changes), self.assertRaises(update_ownership.OwnershipError):

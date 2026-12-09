@@ -413,12 +413,9 @@ REQ-027, including its prior route during migration. Runtime and tool proposals
 retain their required locks and integrity checks. Each proposal follows REQ-024.
 The central and weekly presets disable both `automerge` and `platformAutomerge`.
 Only `renovate-dev` enables `automerge`, for eligible PRs into `dev` including
-separate majors. Updates to GitHub Action and reusable workflow references automerge
-into `dev` after a minimum release age of 3 days (30 days for majors). Container
-images used in workflows follow the release ages and batching in the table above,
-plus the REQ-018 Rust exception, not the 3-day Action rule.
-Each package replacement waits for review in a separate
-PR with automerge disabled. Renovate calls the PR merge API for a merge commit.
+on the stable `weekly-dependencies` branch, except for the exact-tag Rust image
+refreshes above. The dev preset excludes GitHub Actions
+digest refreshes from this batch. Major updates remain independent
 All three presets keep `platformAutomerge` disabled. Shared
 automation becomes active on protected `main` after its complete gates pass.
 
@@ -868,7 +865,7 @@ protected `dev` base. Every required check on the current revision and base, inc
   same-repository `renovate/**` branches into `dev` in repositories extending
   `local>ForgingAlpha/.github:renovate-dev`. This includes majors, each in a separate PR
   after the 30-day minimum release age. Renovate SHALL use the PR merge API with a merge
-  commit. REQ-012 retains the review hold for replacements.
+  commit. REQ-012 requires human review for GitHub Actions digest updates and package replacements.
 - Dependabot security PRs SHALL satisfy REQ-013 and receive designated team approval of
   the exact head. A human merges the approved PR. Dependabot's bypass applies only when
   Dependabot is the acting identity. GitHub retired the `@dependabot merge` command on
@@ -1889,7 +1886,8 @@ release age. Both `renovate-weekly` and `renovate-dev` inherit these rules.
 The preset implements [REQ-012](#req-012---normal-update-cooldown).
 Renovate groups eligible patches, minors and digest refreshes across managers
 on the stable `weekly-dependencies` branch, except for the exact-tag Rust image
-refreshes above. Major updates remain independent
+refreshes above. The dev preset excludes GitHub Actions
+digest refreshes from this batch. Major updates remain independent
 and can be proposed any day once they reach 30 days. A weekly-preset consumer can split one
 dependency for independent testing or rollback through a reviewed `packageRules` entry. Its
 `description` records the reason, `matchManagers` and `matchPackageNames` each
