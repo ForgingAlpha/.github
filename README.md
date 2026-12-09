@@ -617,9 +617,6 @@ selects its sole normal-update owner through its reviewed root Renovate config.
 Any explicit owner SHALL be `renovate`. Any explicit base SHALL match GitHub's
 observed default branch under the current route. A change of ownership leaves
 no overlap or unmanaged interval.
-The preset leaves Rust compiler versions in GitHub Actions toolchain inputs and
-official `rust` image tags in Dockerfiles and Compose files to the `ForgingAlpha/ci`
-enrollment. Renovate owns digest refreshes for those tags.
 
 #### REQ-019 - Safe Generated-Lock Refresh
 
