@@ -392,7 +392,10 @@ class CheckDependabotCoverageTest(unittest.TestCase):
         workflow = yaml.safe_load(workflow_text)
         caller = next(step for job in workflow["jobs"].values() for step in job.get("steps", [])
                       if step.get("uses") == "./actions/ci-dependabot-coverage")
-        self.assertEqual(caller["with"]["default-branch"], "${{ github.event.repository.default_branch }}")
+        expression = "${{ github.event.repository.default_branch }}"
+        action_default = yaml.safe_load(ACTION.read_text())["inputs"]["default-branch"]["default"]
+        self.assertEqual(action_default, expression)
+        self.assertIn(caller.get("with", {}).get("default-branch", expression), (expression,))
         self.assertIn(
             "uses: ./actions/ci-dependabot-coverage",
             workflow_text,
