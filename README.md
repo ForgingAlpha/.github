@@ -350,6 +350,11 @@ narrow documented exception. The central runtime-profile declaration is the
 sole update-owned runtime source; consumer mise declarations and locks are
 derived projections rather than independent owners.
 
+Until Rust adopts a REQ-010 runtime profile, the central CI Rust enrollment is
+the sole update owner for enrolled repositories' Rust compiler versions;
+consumer workflow inputs and official `rust` container image tags are paired
+consumer bindings rather than independent Renovate-owned versions.
+
 #### REQ-012 - Normal Update Cooldown
 
 Every maintained repository SHALL receive automatic proposals for eligible
@@ -626,8 +631,15 @@ request is open.
 Renovate SHALL own normal external version updates. Only the `renovate-dev` preset
 SHALL enable Renovate PRs from GitHub vulnerability alerts. Internal
 `ForgingAlpha/.github@main` references SHALL remain excluded from Renovate and
-owned by the protected, human-reviewed merge path. On legacy routes Dependabot
-owns security remediation and SHALL NOT create normal version-update pull requests.
+owned by the protected, human-reviewed merge path.
+
+Pinned Rust compiler versions in GitHub Actions toolchain inputs and official
+`rust` container image tags SHALL remain excluded from Renovate semantic version
+updates and owned by the central CI Rust enrollment; Renovate SHALL continue to
+own digest refreshes for those pinned image tags.
+
+On legacy routes Dependabot owns security remediation and SHALL NOT create
+normal version-update pull requests.
 
 **Fit:** A transition verifies the intended repository, ordinary target, package
 coverage and updater access before transferring ownership. The control-plane
@@ -1807,8 +1819,14 @@ Actions, and active non-runtime image references. The preset excludes
 by protected, human-reviewed merges instead of being pinned to one release commit or
 proposed for a new major. The central runtime-profile
 catalog owns governed runtime version declarations; constrained projection
-automation owns the derived consumer mise declaration and lock. Narrow
-annotated custom managers own irreducible version literals. Exact ranges and
+automation owns the derived consumer mise declaration and lock.
+
+The preset disables major, minor, and patch updates for GitHub Actions
+`rust-version` toolchain inputs and official `rust` container images so compiler
+versions stay paired with the central CI Rust enrollment, while retaining
+automatic digest refreshes for pinned tags.
+
+Narrow annotated custom managers own irreducible version literals. Exact ranges and
 digests remain pinned. Only the dev preset enables Renovate security PRs from
 GitHub alerts.
 
