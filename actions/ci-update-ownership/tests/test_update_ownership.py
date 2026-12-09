@@ -383,19 +383,23 @@ class UpdateOwnershipTest(unittest.TestCase):
 
     def test_central_preset_requires_scoped_rust_compiler_exclusions(self):
         valid = update_ownership.load_json(PRESET)
-        version_updates = ["major", "minor", "patch"]
+        image_managers = ["dockerfile", "docker-compose", "github-actions"]
+        same_tag_pins = ["pin", "pinDigest", "digest"]
         for datasource, managers, update_types, altered_scope in (
-            ("rust-version", ["github-actions", "rust-toolchain"], [*version_updates, "pin"],
+            ("rust-version", ["github-actions", "rust-toolchain"], None,
              {"matchDepTypes": ["uses-with"]}),
-            ("docker", ["dockerfile", "docker-compose", "github-actions"], version_updates,
-             {"matchPackageNames": ["/rust$/"]}),
+            ("docker", image_managers, ["*"], {"matchPackageNames": ["/rust$/"]}),
+            ("docker", image_managers, same_tag_pins, {"matchCurrentValue": "/.*/"}),
         ):
-            index = next(i for i, rule in enumerate(valid["packageRules"])
-                         if rule.get("matchDatasources") == [datasource])
+            exact_tag = update_types == same_tag_pins
+            index = next(
+                i for i, rule in enumerate(valid["packageRules"])
+                if rule.get("matchDatasources") == [datasource] and ("matchCurrentValue" in rule) == exact_tag
+            )
             rule = valid["packageRules"][index]
             self.assertEqual(rule["matchManagers"], managers)
-            self.assertEqual(rule["matchUpdateTypes"], update_types)
-            self.assertIs(rule["enabled"], False)
+            self.assertEqual(rule.get("matchUpdateTypes"), update_types)
+            self.assertIs(rule["enabled"], exact_tag)
             missing = copy.deepcopy(valid)
             del missing["packageRules"][index]
             with self.subTest(datasource=datasource), self.assertRaisesRegex(
@@ -404,16 +408,30 @@ class UpdateOwnershipTest(unittest.TestCase):
                 update_ownership.validate_central_preset(missing)
 
             changes = [
-                altered_scope, {"enabled": True},
-                {"matchUpdateTypes": update_types[:-1]}, {"matchUpdateTypes": [*update_types, "digest"]},
+                altered_scope, {"enabled": not exact_tag}, {"matchUpdateTypes": ["patch"]},
+                {"matchUpdateTypes": [*(update_types or []), "replacement"]},
                 {"matchManagers": [*managers, "kubernetes"]},
             ]
+            if exact_tag:
+                changes.extend([{"matchUpdateTypes": same_tag_pins[:-1]}, {"matchJsonata": ["true"]}])
             for manager in managers:
                 changes.append({"matchManagers": [name for name in managers if name != manager]})
             for change in changes:
                 with self.subTest(datasource=datasource, change=change):
                     changed = copy.deepcopy(valid)
                     changed["packageRules"][index].update(change)
+                    with self.assertRaises(update_ownership.OwnershipError):
+                        update_ownership.validate_central_preset(changed)
+
+            required = ["matchManagers", "matchDatasources", "enabled"]
+            if datasource == "docker":
+                required.extend(["matchPackageNames", "matchUpdateTypes"])
+            if exact_tag:
+                required.extend(["matchCurrentValue", "matchJsonata"])
+            for key in required:
+                with self.subTest(datasource=datasource, exact_tag=exact_tag, removed=key):
+                    changed = copy.deepcopy(valid)
+                    del changed["packageRules"][index][key]
                     with self.assertRaises(update_ownership.OwnershipError):
                         update_ownership.validate_central_preset(changed)
 
@@ -426,21 +444,41 @@ class UpdateOwnershipTest(unittest.TestCase):
                     with self.assertRaises(update_ownership.OwnershipError):
                         update_ownership.validate_central_preset(changed)
 
+    def test_rust_image_pin_rule_must_follow_image_exclusion(self):
+        config = update_ownership.load_json(PRESET)
+        rules = config["packageRules"]
+        deny, allow = [i for i, rule in enumerate(rules) if rule.get("matchDatasources") == ["docker"]]
+        rules[deny], rules[allow] = rules[allow], rules[deny]
+        with self.assertRaisesRegex(update_ownership.OwnershipError, "must precede its exact-tag"):
+            update_ownership.validate_central_preset(config)
+
+    def test_rust_compiler_image_tags(self):
+        config = update_ownership.load_json(PRESET)
+        rule = next(rule for rule in config["packageRules"] if "matchCurrentValue" in rule)
+        pattern = re.compile(rule["matchCurrentValue"][1:-1])
+        for tag in ("1.100.0", "1.100.0-slim-trixie", "1.100.0-alpine3.22"):
+            with self.subTest(tag=tag):
+                self.assertRegex(tag, pattern)
+        for tag in ("", "1", "1.85", "latest", "slim", "alpine", "stable", "1.85-slim", "v1.85.0",
+                    "1.85.0.1", "1.85.0-", "1.85.0--slim", "1.85.0-SLIM", "sha256:" + "a" * 64):
+            with self.subTest(tag=tag):
+                self.assertNotRegex(tag, pattern)
+
     def test_rust_compiler_image_package_names(self):
         # Registry mirrors and the devcontainer, kubernetes and custom managers
         # are outside the official Docker Hub image exclusion.
         config = update_ownership.load_json(PRESET)
         image_rule = next(rule for rule in config["packageRules"] if rule.get("matchDatasources") == ["docker"])
         pattern = re.compile(image_rule["matchPackageNames"][0][1:-1])
-        for name in (
-            "rust", "library/rust", "docker.io/rust", "docker.io/library/rust",
-            "index.docker.io/library/rust", "index.docker.io/rust",
-        ):
-            with self.subTest(name=name):
-                self.assertRegex(name, pattern)
+        namespaces = ("", "library/", "amd64/", "arm32v7/", "arm64v8/", "i386/", "ppc64le/", "riscv64/", "s390x/")
+        for host in ("", "docker.io/", "index.docker.io/", "registry-1.docker.io/"):
+            for namespace in namespaces:
+                with self.subTest(host=host, namespace=namespace):
+                    self.assertRegex(host + namespace + "rust", pattern)
         for name in (
             "postgres", "debian", "rustlang/rust", "ghcr.io/org/rust",
             "mirror.gcr.io/library/rust", "rust-lang/rust", "rustfmt",
+            "arm32v5/rust", "arm32v6/rust", "mips64le/rust",
         ):
             with self.subTest(name=name):
                 self.assertNotRegex(name, pattern)

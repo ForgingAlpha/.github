@@ -344,18 +344,29 @@ Every active repository SHALL assign exactly one machine-verifiable update
 owner to every versioned dependency, runtime, tool, external Action, active
 container image, and installed external plugin it contains.
 
-For repositories that inherit the Alpha Apps Renovate preset and use Rust, the
-central CI Rust enrollment (the organization's per-repository toolchain record
-for shared Rust CI) SHALL record the compiler version. Rust has no approved
-runtime-profile assignment, and shared CI selects the compiler. As a temporary
-exception to REQ-010, the enrollment owner SHALL be the sole update owner for
-that version until Rust adopts an approved runtime profile.
+The Rust toolchain record SHALL specify the exact `x.y.z` compiler version used
+by the organization's shared Rust CI for each enrolled repository. It is separate
+from the baseline's central enrollment and the CI enrollment that selects validation.
+Direct callers of `actions/ci-rust` choose the `toolchain` input, which defaults
+to `stable`.
+
+Rust has no approved runtime profile. As a narrow exception to REQ-010, the
+shared-CI owner SHALL be the sole update owner for compiler versions on the
+REQ-018 surfaces in repositories that inherit `renovate-config` directly or
+through `renovate-weekly` or `renovate-dev`. This lets the owner change toolchain
+inputs and image tags together with the Rust toolchain record. When changing a
+digest-pinned tag, the owner SHALL update its digest in the same change. The
+shared-CI owner SHALL record the approval revision and review the exception no
+later than 2027-03-08.
+The exception expires on that date or when Rust adopts an approved REQ-010
+runtime profile, whichever comes first.
 
 **Fit:** Deterministic validation reports any manifest, nested Action directory,
 runtime declaration, lock, or version literal without supported management or a
-narrow documented exception. For runtimes with an approved profile, the central
-runtime-profile declaration is the sole update-owned runtime source. Consumer
-mise declarations and locks are derived projections of that profile.
+narrow documented exception. Except for the Rust compiler under this exception,
+the central runtime-profile declaration is the sole update-owned runtime source;
+consumer mise declarations and locks are derived projections rather than
+independent owners.
 
 #### REQ-012 - Normal Update Cooldown
 
@@ -636,13 +647,17 @@ SHALL enable Renovate PRs from GitHub vulnerability alerts. Internal
 owned by the protected, human-reviewed merge path. On legacy routes Dependabot
 owns security remediation and SHALL NOT create normal version-update pull requests.
 
-For repositories that inherit the Alpha Apps Renovate preset, Rust toolchain
-versions in supported GitHub Actions inputs and in `rust-toolchain` and
-`rust-toolchain.toml` files SHALL be excluded from Renovate major, minor, patch,
-and pin updates. Official Docker Hub `rust` image tags in Dockerfiles, Compose
-files, and GitHub Actions container, service, and `docker://` references SHALL
-be excluded from Renovate major, minor, and patch updates. Renovate SHALL own
-digest refreshes for those pinned tags.
+For repositories that inherit `renovate-config` directly or through
+`renovate-weekly` or `renovate-dev`, Renovate SHALL exclude Rust compiler
+updates in supported GitHub Actions toolchain inputs and in `rust-toolchain`
+and `rust-toolchain.toml`, including ranges and moving channels such as `stable`.
+For official Docker Hub `rust` images in Dockerfiles, Compose files and GitHub
+Actions container, service and `docker://` references, Renovate MAY pin or
+refresh a digest only on the same exact `x.y.z` tag. The tag MAY have a hyphen
+followed by lowercase alphanumeric variant segments separated by dots or hyphens
+(for example, `1.100.0-slim-trixie` or `1.100.0-alpine3.22`). Moving tags
+and references without a tag, including digest-only references, SHALL be
+excluded from all Renovate updates. The shared-CI owner SHALL own those changes.
 
 **Fit:** A transition verifies the intended repository, ordinary target, package
 coverage and updater access before transferring ownership. The control-plane
@@ -1759,7 +1774,8 @@ approved compatible tuples, assignments, integrity requirements and exact
 expiring exceptions. Each consumer commits `mise.toml` and `mise.lock`; a
 required released gate validates their exact assigned projection before locked
 installation. Unenrolled repositories retain their existing exact-lock authority.
-Workflow YAML does not duplicate versions governed by an approved runtime profile.
+Workflow YAML does not duplicate runtime versions, except the Rust compiler
+version recorded under REQ-011.
 
 The supplied runtime-profile gate is read-only: direct Renovate mise updates,
 Node-engine updates and generic lock maintenance are disabled. Automatic
@@ -1827,12 +1843,12 @@ annotated custom managers own irreducible version literals. Exact ranges and
 digests remain pinned. Only the dev preset enables Renovate security PRs from
 GitHub alerts.
 
-The Alpha Apps Renovate preset disables major, minor, patch, and pin updates
-from Renovate's `rust-version` datasource for GitHub Actions toolchain inputs
-and for `rust-toolchain` and `rust-toolchain.toml` files. It disables major,
-minor, and patch updates for official Docker Hub `rust` image tags in Dockerfiles,
-Compose files, and GitHub Actions container, service, and `docker://` references.
-Digest refreshes for those pinned tags remain automatic.
+`renovate-config` disables the `rust-version` datasource for the `github-actions`
+and `rust-toolchain` managers. Its Docker rules match the official `rust` image,
+including its Docker Hub registry aliases and official architecture namespaces,
+in `dockerfile`, `docker-compose` and `github-actions`. Only same-tag pins and
+digest refreshes on exact compiler tags pass those rules. Both `renovate-weekly` and
+`renovate-dev` inherit them.
 
 The preset implements [REQ-012](#req-012---normal-update-cooldown).
 Renovate groups eligible patches, minors and digest refreshes across managers

@@ -56,19 +56,28 @@
       "updateNotScheduled": false
     },
     {
-      "description": "Keep Rust toolchain versions in GitHub Actions and toolchain files owned by the central CI Rust enrollment",
+      "description": "Reserve Rust compiler versions in supported toolchain inputs and files for the Rust toolchain record",
       "matchManagers": ["github-actions", "rust-toolchain"],
       "matchDatasources": ["rust-version"],
-      "matchUpdateTypes": ["major", "minor", "patch", "pin"],
       "enabled": false
     },
     {
-      "description": "Keep official Docker Hub rust image tags paired with the central CI Rust enrollment and allow digest refreshes",
+      "description": "Reserve official Docker Hub rust image changes for the Rust toolchain record",
       "matchManagers": ["dockerfile", "docker-compose", "github-actions"],
       "matchDatasources": ["docker"],
-      "matchPackageNames": ["/^(?:(?:docker\\.io|index\\.docker\\.io)\\/)?(?:library\\/)?rust$/"],
-      "matchUpdateTypes": ["major", "minor", "patch"],
+      "matchPackageNames": ["/^(?:(?:(?:index|registry-1)\\.)?docker\\.io\\/)?(?:(?:library|amd64|arm32v7|arm64v8|i386|ppc64le|riscv64|s390x)\\/)?rust$/"],
+      "matchUpdateTypes": ["*"],
       "enabled": false
+    },
+    {
+      "description": "Allow same-tag pins and digest refreshes only for exact Rust compiler image tags",
+      "matchManagers": ["dockerfile", "docker-compose", "github-actions"],
+      "matchDatasources": ["docker"],
+      "matchPackageNames": ["/^(?:(?:(?:index|registry-1)\\.)?docker\\.io\\/)?(?:(?:library|amd64|arm32v7|arm64v8|i386|ppc64le|riscv64|s390x)\\/)?rust$/"],
+      "matchCurrentValue": "/^[0-9]+\\.[0-9]+\\.[0-9]+(?:-[a-z0-9]+(?:[.-][a-z0-9]+)*)?$/",
+      "matchUpdateTypes": ["pin", "pinDigest", "digest"],
+      "matchJsonata": ["newValue = currentValue"],
+      "enabled": true
     },
     {
       "description": "Keep Node engine declarations owned by central runtime profiles",

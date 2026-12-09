@@ -236,6 +236,14 @@ def validate_central_preset(config: dict[str, Any]) -> None:
     rules = config.get("packageRules")
     if not isinstance(rules, list):
         raise OwnershipError("central Renovate preset must define package rules")
+    rust_images = {
+        "matchManagers": ["dockerfile", "docker-compose", "github-actions"],
+        "matchDatasources": ["docker"],
+        "matchPackageNames": [
+            r"/^(?:(?:(?:index|registry-1)\.)?docker\.io\/)?"
+            r"(?:(?:library|amd64|arm32v7|arm64v8|i386|ppc64le|riscv64|s390x)\/)?rust$/"
+        ],
+    }
     admitted_rules = {
         update_type: {"matchUpdateTypes": [update_type], "minimumReleaseAge": age}
         for update_type, age in {"patch": "3 days", "minor": "7 days", "major": "30 days"}.items()
@@ -253,15 +261,21 @@ def validate_central_preset(config: dict[str, Any]) -> None:
         "Rust toolchain": {
             "matchManagers": ["github-actions", "rust-toolchain"],
             "matchDatasources": ["rust-version"],
-            "matchUpdateTypes": ["major", "minor", "patch", "pin"],
             "enabled": False,
         },
+        # Match at the update stage so exact-tag digests still reach lookup.
+        # A tagless image has no currentValue, even for a negated matcher.
         "Rust compiler image": {
-            "matchManagers": ["dockerfile", "docker-compose", "github-actions"],
-            "matchDatasources": ["docker"],
-            "matchPackageNames": [r"/^(?:(?:docker\.io|index\.docker\.io)\/)?(?:library\/)?rust$/"],
-            "matchUpdateTypes": ["major", "minor", "patch"],
+            **rust_images,
+            "matchUpdateTypes": ["*"],
             "enabled": False,
+        },
+        "exact Rust image pin": {
+            **rust_images,
+            "matchCurrentValue": r"/^[0-9]+\.[0-9]+\.[0-9]+(?:-[a-z0-9]+(?:[.-][a-z0-9]+)*)?$/",
+            "matchUpdateTypes": ["pin", "pinDigest", "digest"],
+            "matchJsonata": ["newValue = currentValue"],
+            "enabled": True,
         },
         "Node engine": {
             "matchManagers": ["npm"],
@@ -295,6 +309,8 @@ def validate_central_preset(config: dict[str, Any]) -> None:
     missing = set(admitted_rules) - set(observed)
     if missing:
         raise OwnershipError(f"central Renovate preset is missing required rules: {', '.join(sorted(missing))}")
+    if observed.index("Rust compiler image") > observed.index("exact Rust image pin"):
+        raise OwnershipError("Rust compiler image exclusion must precede its exact-tag pin rule")
     if observed[-1] != "first-party Action":
         raise OwnershipError("first-party Action exclusion must be the final package rule")
     if observed[-2] != "Node engine":
