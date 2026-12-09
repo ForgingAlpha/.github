@@ -655,12 +655,10 @@ metadata fails the job. GitHub supplies the defining reusable workflow SHA
 separately from the caller revision. [Actions job context](https://docs.github.com/en/actions/reference/workflows-and-actions/contexts#job-context)
 
 On `main` and `staging` the verifier requires organization rule `25795345`.
-On `dev` it accepts the original alone, either `dev-human-review-enrolled`
-or `dev-human-review-other` alone, or the original alongside either twin during overlap.
-Both twins on the same repository fail verification. The verifier reads the active
-ForgingAlpha ruleset details by ID to identify each twin by name. It accepts the enrolled twin
-only on a site in `ENROLLED_SITES`. When conditions are visible, both twins must target
-only `refs/heads/dev` with no exclusions. It records the accepted IDs. Each accepted
+On `dev` it requires one active ForgingAlpha branch ruleset named `dev-human-review`.
+During cutover the original may also apply. The verifier checks both team rules during
+overlap and records their IDs. When GitHub returns conditions, the new ruleset must
+select all repositories and only `refs/heads/dev` with no exclusions. Each accepted
 rule must require stale-review dismissal, at least one approval from the PR
 review rule, and at least one approval from team `20299307` using
 the canonical file list `["*"]`. Later exclusions can remove paths from a
@@ -670,18 +668,12 @@ wildcard match. GitHub serves active rules through its metadata-read endpoint.
 A passing job records the readable rule and revision. Before relying on it for
 a cutover, the protection operator must verify the designated team's human
 membership, eligibility and Write grant, bypass settings, and effective coverage
-of all paths. Leo grants the bypass per repository, never organization-wide.
-`dev-human-review-enrolled` and `dev-update-authority-enrolled` use an explicit repository
-list and retain the original actors plus Mend Renovate (App ID `2740`) for pull requests only.
-`dev-human-review-other` and `dev-update-authority-other` cover all other repositories
-with the original actors and no Renovate bypass. The verifier checks visible review-twin
-bypass lists. Leo verifies the full lists when GitHub omits actors from a read-only response.
-Until Leo approves more, enrollment is limited to the four sites in the
-[operator checklist](../../docs/operator-checklist.md#dependency-proposal-enrollment).
-After a site's enrollment PR merges and its prerequisites are verified, Leo updates both
-enrolled include lists and both other exclude lists together. He verifies that the originals
-and only the intended twins cover `dev` on one enrolled and one unenrolled repository
-before removing only `refs/heads/dev` from `25795345` and `25795380`.
+of all paths. The verifier checks that a visible bypass list has exactly two distinct
+PR-only Integration actors, one with Mend Renovate's App ID `2740` and one with a second
+positive ID. Leo verifies the second ID belongs to `forgingalpha-agent-credential`, checks
+the full actor lists on `dev-human-review` and `dev-update-authority` and records both
+new IDs before trimming the originals. Read-only responses can omit the actor list.
+[Operator checklist](../../docs/operator-checklist.md#dependency-proposal-enrollment)
 
 The operator must also qualify the exact hosted caller, event,
 revision and emitting App and prove a proposed change cannot skip or replace the

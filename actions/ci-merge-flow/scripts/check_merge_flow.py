@@ -9,6 +9,7 @@ import sys
 
 ACTION = Path(__file__).resolve().parents[1]
 PERSISTENT = {"dev", "staging", "main"}
+HOTFIX_REF = re.compile(r"(?:hotfix|revert)/[A-Za-z0-9._-]+(?:/[A-Za-z0-9._-]+)*")
 ROUTES = {"direct", "development", "staged", "main-only"}
 SOURCE_REPOSITORY = "ForgingAlpha/.github"
 SOURCE_ID = 1137664016
@@ -51,6 +52,8 @@ def operation(route, base, head, same_repository):
         return "promotion"
     require(base == "main" and head not in PERSISTENT and same_repository,
             "source and target branches do not follow the assigned release route")
+    if HOTFIX_REF.fullmatch(head):
+        return "hotfix"
     return "verify-projection"
 
 
@@ -108,6 +111,7 @@ def main():
         if action in {"promotion", "snapshot"}:
             source_branch = "dev" if action == "snapshot" else head
             verify_tip(github(f"repos/{repo}/branches/{source_branch}"), source_branch, env["HEAD_SHA"])
+        if action in {"promotion", "snapshot", "hotfix"}:
             verify_tip(github(f"repos/{repo}/branches/{base}"), base, env["BASE_SHA"])
         if route == "staged" and action in {"promotion", "snapshot"}:
             require_release_claim()

@@ -10,7 +10,6 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "actions/native-auto-merge"))
 import proof
-import protection
 
 REPO = "ForgingAlpha/turnkeyleads-site"
 TARGET = {"id": 200, "full_name": REPO}
@@ -40,15 +39,10 @@ class API:
         self.associations = [{"node_id": "PR-node"}]
         self.last_push = {"ref": "refs/heads/feature/task", "after": HEAD, "id": 81,
                           "timestamp": DATE + "09Z", "actor": {"id": 51}}
-        self.rules = [deepcopy(RULE)]
-        self.rule_detail = {"id": RULE["ruleset_id"], "node_id": "rule-node", "source": "ForgingAlpha",
-                            "source_type": "Organization", "enforcement": "active", "target": "branch",
-                            "updated_at": "2026-08-01T10:00:00Z", "conditions": {},
-                            "rules": [{"type": RULE["type"], "parameters": deepcopy(RULE["parameters"])}]}
-        self.twin_detail = dict(self.rule_detail, id=42, name="dev-human-review-other",
-                                conditions={"ref_name": {"include": ["refs/heads/dev"], "exclude": []}})
-        digest, _ = protection.snapshot(self, REPO, "dev", self.rules)
-        self.policy = dict(POLICY, ruleset_qualification={"observed_at": "2026-08-01T11:00:00Z", "sha256": digest})
+        self.rules = [dict(deepcopy(RULE), ruleset_id=42)]
+        self.dev_detail = {"id": 42, "source": "ForgingAlpha", "source_type": "Organization",
+                           "enforcement": "active", "target": "branch", "name": "dev-human-review"}
+        self.policy = POLICY.copy()
         self.writes = []
         self.checks = []
         self.later_reviews = []
@@ -74,10 +68,8 @@ class API:
         raise AssertionError(path)
 
     def get(self, path, fresh=False):
-        if path == f"repos/{REPO}/rulesets/{RULE['ruleset_id']}?includes_parents=true":
-            return deepcopy(self.rule_detail)
         if path == f"repos/{REPO}/rulesets/42?includes_parents=true":
-            return deepcopy(self.twin_detail)
+            return deepcopy(self.dev_detail)
         if path == f"repos/{REPO}/rulesets/rule-suites/44?include_metadata=true":
             return deepcopy(self.rule_eval)
         if path == f"repos/{REPO}/pulls/13":
@@ -127,17 +119,25 @@ class API:
         self.graph["arm"] = {"nodes": [{"__typename": "AutoMergeEnabledEvent", "id": "EVENT-node",
                               "createdAt": DATE + "08Z", "actor": {"__typename": "Bot", "id": BOT["node_id"], "databaseId": BOT["id"]}}]}
 
+    def historical_armed_check(self):
+        """Supply the pre-cutover receipt to the read-only completion observer."""
+        self.run_check()
+        self.arm()
+        receipt = json.loads(self.checks[0]["output"]["summary"])
+        receipt.update(ruleset_ids=[RULE["ruleset_id"]], request={
+            "actor_id": BOT["id"], "actor_node": BOT["node_id"], "event": "EVENT-node",
+            "enabled_at": DATE + "08Z", "method": "MERGE",
+        })
+        self.checks[0]["output"]["summary"] = json.dumps(receipt)
+
     def run_check(self):
         with patch.object(proof, "load_policy", return_value=self.policy):
             return proof.publish(self, REPO, 12, HEAD, 88, 929)
 
 
 class ProofTests(unittest.TestCase):
-    def test_dev_twin_and_transition_use_every_rules_team_threshold(self):
+    def test_dev_rule_and_transition_use_every_rules_team_threshold(self):
         api = API()
-        twin = deepcopy(RULE)
-        twin["ruleset_id"] = 42
-        api.rules = [twin]
         self.assertEqual(proof.collect(api, REPO, api.pull, POLICY)["ruleset_ids"], [42])
         api.rules.append(deepcopy(RULE))
         self.assertEqual(proof.collect(api, REPO, api.pull, POLICY)["ruleset_ids"], [42, 25795345])
@@ -146,13 +146,11 @@ class ProofTests(unittest.TestCase):
             with patch.dict(reviewer, minimum_approvals=2), self.assertRaisesRegex(ValueError, "human team approval"):
                 proof.collect(api, REPO, api.pull, POLICY)
 
-    def test_enrolled_twin_allows_manual_review_proof_only(self):
+    def test_dev_ruleset_allows_manual_review_proof_only(self):
         api = API()
-        api.rules = [dict(RULE, ruleset_id=42)]
-        api.twin_detail["name"] = "dev-human-review-enrolled"
         self.assertEqual(proof.collect(api, REPO, api.pull, POLICY)["ruleset_ids"], [42])
         api.arm()
-        with self.assertRaisesRegex(ValueError, "native auto-merge is disabled on enrolled sites"):
+        with self.assertRaisesRegex(ValueError, "native auto-merge is disabled"):
             proof.collect(api, REPO, api.pull, POLICY)
 
     def test_manual_path_checks_review_without_requiring_arm(self):
@@ -200,26 +198,20 @@ class ProofTests(unittest.TestCase):
                 api.run_check()
         self.assertEqual(api.writes, ["in_progress", "failure"])
 
-    def test_armed_proof_rechecks_the_qualified_rules_but_does_not_gate_manual_paths_on_it(self):
-        for armed in (True, False):
-            with self.subTest(armed=armed):
+    def test_armed_proof_refused_on_every_branch_even_with_human_review(self):
+        for branch in ("dev", "main", "staging"):
+            with self.subTest(branch=branch):
                 api = API()
-                api.rule_detail["updated_at"] = "2026-09-01T12:37:00Z"
-                if armed:
-                    api.arm()
-                    with patch("eligibility.verify_eligible", return_value="ordinary"), self.assertRaisesRegex(ValueError, "qualification"):
-                        api.run_check()
-                    self.assertEqual(api.writes, ["in_progress", "failure"])
-                else:
+                api.policy["branch"] = api.pull["base"]["ref"] = branch
+                api.arm()
+                with self.assertRaisesRegex(ValueError, "native auto-merge is disabled"):
                     api.run_check()
-                    self.assertEqual(api.writes, ["in_progress", "success"])
+                self.assertEqual(api.writes, ["in_progress", "failure"])
 
     def test_source_readback_binds_request_producer_review_time_and_tree(self):
         for reason in ("valid", "actor", "context", "time", "tree", "disabled", "different-event", "dismissed", "superseded", "changed-subject"):
             api = API()
-            api.arm()
-            with patch("eligibility.verify_eligible", return_value="security-source"):
-                api.run_check()
+            api.historical_armed_check()
             api.pull.update(state="closed", merged_at=DATE + "20Z", merged_by=dict(BOT), auto_merge=None)
             if reason == "actor":
                 api.pull["merged_by"]["id"] += 1
@@ -281,9 +273,7 @@ class ProofTests(unittest.TestCase):
     def test_head_deletion_and_restore_do_not_replace_pre_merge_history(self):
         for mode in ("valid", "hidden-before-restore", "ambiguous-deletion", "unrelated-deletion", "partial"):
             api = API()
-            api.arm()
-            with patch("eligibility.verify_eligible", return_value="security-source"):
-                api.run_check()
+            api.historical_armed_check()
             api.pull.update(state="closed", merged_at=DATE + "20Z", merged_by=dict(BOT), auto_merge=None)
             api.activity.append({"id": 102, "ref": api.last_push["ref"], "activity_type": "branch_deletion",
                                  "before": HEAD, "after": "0" * 40, "timestamp": api.pull["merged_at"]})
@@ -310,11 +300,9 @@ class ProofTests(unittest.TestCase):
 
     def test_provider_review_already_in_proof_can_share_its_publication_second(self):
         api = API()
-        api.arm()
         api.review["submittedAt"] = DATE + "19Z"
         api.later_reviews = [{"id": 93, "state": "APPROVED", "submitted_at": api.review["submittedAt"]}]
-        with patch("eligibility.verify_eligible", return_value="security-source"):
-            api.run_check()
+        api.historical_armed_check()
         api.pull.update(state="closed", merged_at=DATE + "20Z", merged_by=dict(BOT), auto_merge=None)
         self.assertEqual(proof.observe_completion(api, REPO, api.pull, POLICY, TREE), BOT["login"])
         api.later_reviews.append(dict(api.later_reviews[0], id=94))
@@ -324,9 +312,7 @@ class ProofTests(unittest.TestCase):
     def test_equal_second_needs_actual_merge_evaluation_of_this_positive_check(self):
         for mode in ("valid", "no-evaluate", "evaluate-only-failure", "absent", "different-run", "different-app", "bypassed", "other-merge", "partial"):
             api = API()
-            api.arm()
-            with patch("eligibility.verify_eligible", return_value="security-source"):
-                api.run_check()
+            api.historical_armed_check()
             api.pull.update(state="closed", merged_at=DATE + "19Z", merged_by=dict(BOT), auto_merge=None)
             summary = {"id": 44, "result": "pass", "actor_id": BOT["id"], "before_sha": BASE, "after_sha": MERGE,
                        "repository_id": TARGET["id"], "ref": "refs/heads/dev"}
@@ -364,7 +350,6 @@ class ProofTests(unittest.TestCase):
             api.arm()
             if foreign:
                 api.pull["auto_merge"]["enabled_by"] = dict(BOT, id=79)
-            with patch("eligibility.verify_eligible", side_effect=ValueError("manual route")):
-                with self.assertRaises(ValueError):
-                    api.run_check()
+            with self.assertRaisesRegex(ValueError, "native auto-merge is disabled"):
+                api.run_check()
             self.assertEqual(api.writes, ["in_progress", "failure"])

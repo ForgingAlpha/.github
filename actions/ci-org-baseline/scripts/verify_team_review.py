@@ -12,15 +12,8 @@ import baseline
 
 ORGANIZATION = "ForgingAlpha"
 HUMAN_REVIEW_RULE = 25795345
-ENROLLED_REVIEW = "dev-human-review-enrolled"
-OTHER_REVIEW = "dev-human-review-other"
-ENROLLED_SITES = {
-    "ForgingAlpha/alphaapps-site",
-    "ForgingAlpha/analyzingalpha-site",
-    "ForgingAlpha/turnkeyleads-site",
-    "ForgingAlpha/layaslearninglab-site",
-}
-RENOVATE_PR_BYPASS = {"actor_type": "Integration", "actor_id": 2740, "bypass_mode": "pull_request"}
+DEV_REVIEW = "dev-human-review"
+RENOVATE_APP_ID = 2740
 BRANCHES = {"dev", "staging", "main"}
 
 
@@ -98,31 +91,37 @@ def names_designated_team(rule, team_id):
     return team_id in teams
 
 
-def is_dev_review_twin(rule, detail, team_id, repository, allow_enrolled):
-    baseline.require(isinstance(detail, dict) and detail.get("id") == rule["ruleset_id"]
+def is_dev_review(rule, detail, team_id):
+    baseline.require(isinstance(detail, dict) and baseline.positive(detail.get("id")) and detail["id"] == rule["ruleset_id"]
                      and detail.get("source_type") == "Organization" and detail.get("source") == ORGANIZATION
                      and detail.get("target") == "branch" and detail.get("enforcement") == "active"
                      and isinstance(detail.get("name"), str) and detail["name"], "invalid organization ruleset detail")
     names_team = names_designated_team(rule, team_id)
-    name = detail["name"]
-    if name not in (ENROLLED_REVIEW, OTHER_REVIEW):
+    if detail["name"] != DEV_REVIEW:
         baseline.require(not names_team, "unexpected organization ruleset requires the designated team")
         return False
-    baseline.require(name != ENROLLED_REVIEW or repository in ENROLLED_SITES, "enrolled twin outside approved sites")
-    baseline.require(allow_enrolled or name != ENROLLED_REVIEW, "native auto-merge is disabled on enrolled sites")
     if "conditions" in detail:
         conditions = detail["conditions"]
-        baseline.require(isinstance(conditions, dict)
-                         and conditions.get("ref_name") == {"include": ["refs/heads/dev"], "exclude": []},
-                         "dev review twin must target only refs/heads/dev")
-    # GitHub can omit bypass_actors on a metadata read. Leo qualifies the full lists at cutover.
+        baseline.require(isinstance(conditions, dict) and set(conditions) == {"ref_name", "repository_name"}
+                         and conditions["ref_name"] == {"include": ["refs/heads/dev"], "exclude": []},
+                         "dev-human-review must target only refs/heads/dev in all repositories")
+        repos = conditions["repository_name"]
+        baseline.require(isinstance(repos, dict) and repos.get("include") == ["~ALL"]
+                         and repos.get("exclude", []) == [], "dev-human-review must include all repositories")
+    # Read-only responses can omit actors. Leo verifies both App identities at cutover.
     if "bypass_actors" in detail:
-        expected = [RENOVATE_PR_BYPASS] if name == ENROLLED_REVIEW else []
-        baseline.require(detail["bypass_actors"] == expected, "unexpected bypass actors on dev review twin")
+        actors = detail["bypass_actors"]
+        baseline.require(isinstance(actors, list) and len(actors) == 2
+                         and all(isinstance(actor, dict) and actor.get("actor_type") == "Integration"
+                                 and actor.get("bypass_mode") == "pull_request"
+                                 and baseline.positive(actor.get("actor_id")) for actor in actors),
+                         "dev-human-review requires two pull-request-only App bypasses")
+        ids = {actor["actor_id"] for actor in actors}
+        baseline.require(len(ids) == 2 and RENOVATE_APP_ID in ids, "expected Renovate and a distinct agent App")
     return True
 
 
-def verify_rule(rules, branch, repository, get, *, allow_enrolled=True):
+def verify_rule(rules, branch, repository, get):
     baseline.require(all(isinstance(row, dict) and isinstance(row.get("type"), str)
                          and baseline.positive(row.get("ruleset_id")) for row in rules),
                      "effective rule identity is incomplete")
@@ -145,7 +144,7 @@ def verify_rule(rules, branch, repository, get, *, allow_enrolled=True):
             if not org_rule:
                 continue
             detail = get(f"repos/{repository}/rulesets/{identity}?includes_parents=true")
-            if not is_dev_review_twin(rule, detail, review["team_id"], repository, allow_enrolled):
+            if not is_dev_review(rule, detail, review["team_id"]):
                 continue
         baseline.require(org_rule, "designated rule has the wrong source")
         baseline.team_configuration([rule], review, canonical_patterns=True)
@@ -153,7 +152,7 @@ def verify_rule(rules, branch, repository, get, *, allow_enrolled=True):
                      if row["reviewer"].get("type") == "Team" and row["reviewer"].get("id") == review["team_id"]]
         baseline.require(len(team_rows) == 1, "ambiguous required team")
         minimum_by_rule[identity] = team_rows[0]["minimum_approvals"]
-    baseline.require(minimum_by_rule and len(minimum_by_rule.keys() - {HUMAN_REVIEW_RULE}) <= 1,
+    baseline.require(minimum_by_rule and (branch != "dev" or len(minimum_by_rule.keys() - {HUMAN_REVIEW_RULE}) == 1),
                      "designated organization pull request rule is missing or ambiguous")
     return minimum_by_rule
 

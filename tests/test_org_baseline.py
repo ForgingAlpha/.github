@@ -310,6 +310,19 @@ class AdmissionTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     baseline.prove_pr(api, event, ENTRY)
 
+    def test_hotfix_checks_the_protected_base_without_a_dev_tip(self):
+        fixture = Fixture(Path(self.temp.name) / "hotfix", branch="main")
+        event = fixture.event()
+        api = FakeApi(fixture)
+        api.live["head"]["ref"] = event["pull_request"]["head"]["ref"] = "hotfix/site"
+        self.assertEqual(baseline.prove_pr(api, event, ENTRY), ("main", fixture.base, fixture.head))
+        self.assertEqual(api.reads, [f'/repos/{ENTRY["repository"]}/pulls/1',
+                                     f'/repos/{ENTRY["repository"]}/branches/main'])
+        with patch.object(api, "get", side_effect=[api.live, {"name": "main", "protected": False,
+                                                            "commit": {"sha": fixture.base}}]):
+            with self.assertRaisesRegex(ValueError, "protected main"):
+                baseline.prove_pr(api, event, ENTRY)
+
     def test_main_refuses_stale_or_weaker_evidence_and_application_input(self):
         cases = [("head", "moved"), ("base", "base branch moved"),
                  ("team", "trusted team review"), ("application", r"src/app\.astro")]
