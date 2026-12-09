@@ -56,16 +56,15 @@
       "updateNotScheduled": false
     },
     {
-      "description": "Reserve Rust compiler versions in supported toolchain inputs and files for the Rust toolchain record",
-      "matchManagers": ["github-actions", "rust-toolchain"],
+      "description": "Reserve Rust compiler updates from the rust-version datasource for the shared-CI owner",
       "matchDatasources": ["rust-version"],
       "enabled": false
     },
     {
-      "description": "Reserve official Docker Hub rust image changes for the Rust toolchain record",
+      "description": "Reserve Rust compiler image changes for the shared-CI owner",
       "matchManagers": ["dockerfile", "docker-compose", "github-actions"],
       "matchDatasources": ["docker"],
-      "matchPackageNames": ["/^(?:(?:(?:index|registry-1)\\.)?docker\\.io\\/)?(?:(?:library|amd64|arm32v7|arm64v8|i386|ppc64le|riscv64|s390x)\\/)?rust$/"],
+      "matchPackageNames": ["/^(?:(?:(?:index|registry-1)\\.)?docker\\.io\\/|mirror\\.gcr\\.io\\/|public\\.ecr\\.aws\\/docker\\/)?(?:(?:library|rustlang|amd64|arm32v7|arm64v8|i386|ppc64le|riscv64|s390x)\\/)?rust$/"],
       "matchUpdateTypes": ["*"],
       "enabled": false
     },
@@ -73,7 +72,7 @@
       "description": "Allow same-tag pins and digest refreshes only for exact Rust compiler image tags",
       "matchManagers": ["dockerfile", "docker-compose", "github-actions"],
       "matchDatasources": ["docker"],
-      "matchPackageNames": ["/^(?:(?:(?:index|registry-1)\\.)?docker\\.io\\/)?(?:(?:library|amd64|arm32v7|arm64v8|i386|ppc64le|riscv64|s390x)\\/)?rust$/"],
+      "matchPackageNames": ["/^(?:(?:(?:index|registry-1)\\.)?docker\\.io\\/|mirror\\.gcr\\.io\\/|public\\.ecr\\.aws\\/docker\\/)?(?:(?:library|rustlang|amd64|arm32v7|arm64v8|i386|ppc64le|riscv64|s390x)\\/)?rust$/"],
       "matchCurrentValue": "/^[0-9]+\\.[0-9]+\\.[0-9]+(?:-[a-z0-9]+(?:[.-][a-z0-9]+)*)?$/",
       "matchUpdateTypes": ["pin", "pinDigest", "digest"],
       "matchJsonata": ["newValue = currentValue"],

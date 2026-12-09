@@ -240,8 +240,8 @@ def validate_central_preset(config: dict[str, Any]) -> None:
         "matchManagers": ["dockerfile", "docker-compose", "github-actions"],
         "matchDatasources": ["docker"],
         "matchPackageNames": [
-            r"/^(?:(?:(?:index|registry-1)\.)?docker\.io\/)?"
-            r"(?:(?:library|amd64|arm32v7|arm64v8|i386|ppc64le|riscv64|s390x)\/)?rust$/"
+            r"/^(?:(?:(?:index|registry-1)\.)?docker\.io\/|mirror\.gcr\.io\/|public\.ecr\.aws\/docker\/)?"
+            r"(?:(?:library|rustlang|amd64|arm32v7|arm64v8|i386|ppc64le|riscv64|s390x)\/)?rust$/"
         ],
     }
     admitted_rules = {
@@ -259,7 +259,6 @@ def validate_central_preset(config: dict[str, Any]) -> None:
             "updateNotScheduled": False,
         },
         "Rust toolchain": {
-            "matchManagers": ["github-actions", "rust-toolchain"],
             "matchDatasources": ["rust-version"],
             "enabled": False,
         },

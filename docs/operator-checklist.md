@@ -352,8 +352,8 @@ For the central and weekly presets, retain the existing enrollment procedure.
   `automerge` and `platformAutomerge`. Qualify a protected native merge request
   separately under REQ-024.
 - Check the effective `renovate-config`, `renovate-weekly` or `renovate-dev`
-  config for the REQ-018 Rust exclusions. Verify that toolchain inputs and files
-  get no compiler updates. For official `rust` images on the covered surfaces,
+  config for the REQ-018 Rust exclusions. Verify that dependencies from the
+  `rust-version` datasource get no updates. For the covered image names and managers,
   verify that only same-tag pins and digest refreshes on exact compiler tags are
   eligible. Moving and tagless references get no updates.
 - At setup and cutover, verify the dependency graph and Dependabot alerts are

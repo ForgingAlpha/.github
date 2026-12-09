@@ -386,8 +386,7 @@ class UpdateOwnershipTest(unittest.TestCase):
         image_managers = ["dockerfile", "docker-compose", "github-actions"]
         same_tag_pins = ["pin", "pinDigest", "digest"]
         for datasource, managers, update_types, altered_scope in (
-            ("rust-version", ["github-actions", "rust-toolchain"], None,
-             {"matchDepTypes": ["uses-with"]}),
+            ("rust-version", [], None, {"matchManagers": ["github-actions", "rust-toolchain"]}),
             ("docker", image_managers, ["*"], {"matchPackageNames": ["/rust$/"]}),
             ("docker", image_managers, same_tag_pins, {"matchCurrentValue": "/.*/"}),
         ):
@@ -397,7 +396,7 @@ class UpdateOwnershipTest(unittest.TestCase):
                 if rule.get("matchDatasources") == [datasource] and ("matchCurrentValue" in rule) == exact_tag
             )
             rule = valid["packageRules"][index]
-            self.assertEqual(rule["matchManagers"], managers)
+            self.assertEqual(rule.get("matchManagers"), managers or None)
             self.assertEqual(rule.get("matchUpdateTypes"), update_types)
             self.assertIs(rule["enabled"], exact_tag)
             missing = copy.deepcopy(valid)
@@ -409,6 +408,7 @@ class UpdateOwnershipTest(unittest.TestCase):
 
             changes = [
                 altered_scope, {"enabled": not exact_tag}, {"matchUpdateTypes": ["patch"]},
+                {"matchDatasources": [datasource, "crate"]}, {"matchDepTypes": ["uses-with"]},
                 {"matchUpdateTypes": [*(update_types or []), "replacement"]},
                 {"matchManagers": [*managers, "kubernetes"]},
             ]
@@ -423,9 +423,9 @@ class UpdateOwnershipTest(unittest.TestCase):
                     with self.assertRaises(update_ownership.OwnershipError):
                         update_ownership.validate_central_preset(changed)
 
-            required = ["matchManagers", "matchDatasources", "enabled"]
+            required = ["matchDatasources", "enabled"]
             if datasource == "docker":
-                required.extend(["matchPackageNames", "matchUpdateTypes"])
+                required.extend(["matchManagers", "matchPackageNames", "matchUpdateTypes"])
             if exact_tag:
                 required.extend(["matchCurrentValue", "matchJsonata"])
             for key in required:
@@ -465,19 +465,21 @@ class UpdateOwnershipTest(unittest.TestCase):
                 self.assertNotRegex(tag, pattern)
 
     def test_rust_compiler_image_package_names(self):
-        # Registry mirrors and the devcontainer, kubernetes and custom managers
-        # are outside the official Docker Hub image exclusion.
         config = update_ownership.load_json(PRESET)
         image_rule = next(rule for rule in config["packageRules"] if rule.get("matchDatasources") == ["docker"])
         pattern = re.compile(image_rule["matchPackageNames"][0][1:-1])
-        namespaces = ("", "library/", "amd64/", "arm32v7/", "arm64v8/", "i386/", "ppc64le/", "riscv64/", "s390x/")
-        for host in ("", "docker.io/", "index.docker.io/", "registry-1.docker.io/"):
+        namespaces = (
+            "", "library/", "rustlang/", "amd64/", "arm32v7/", "arm64v8/",
+            "i386/", "ppc64le/", "riscv64/", "s390x/",
+        )
+        for host in ("", "docker.io/", "index.docker.io/", "registry-1.docker.io/",
+                     "mirror.gcr.io/", "public.ecr.aws/docker/"):
             for namespace in namespaces:
                 with self.subTest(host=host, namespace=namespace):
                     self.assertRegex(host + namespace + "rust", pattern)
         for name in (
-            "postgres", "debian", "rustlang/rust", "ghcr.io/org/rust",
-            "mirror.gcr.io/library/rust", "rust-lang/rust", "rustfmt",
+            "postgres", "debian", "ghcr.io/org/rust", "ghcr.io/library/rust", "rust-lang/rust", "rustfmt",
+            "mirror.gcr.io/org/rust", "public.ecr.aws/other/library/rust", "registry.example/library/rust",
             "arm32v5/rust", "arm32v6/rust", "mips64le/rust",
         ):
             with self.subTest(name=name):

@@ -345,19 +345,25 @@ owner to every versioned dependency, runtime, tool, external Action, active
 container image, and installed external plugin it contains.
 
 The Rust toolchain record SHALL specify the exact `x.y.z` compiler version used
-by the organization's shared Rust CI for each enrolled repository. It is separate
-from the baseline's central enrollment and the CI enrollment that selects validation.
+by the organization's shared Rust CI for each repository enrolled in it. This
+compiler setting is distinct from the baseline's central enrollment and from a
+REQ-010 runtime profile.
 Direct callers of `actions/ci-rust` choose the `toolchain` input, which defaults
 to `stable`.
 
-Rust has no approved runtime profile. As a narrow exception to REQ-010, the
-shared-CI owner SHALL be the sole update owner for compiler versions on the
-REQ-018 surfaces in repositories that inherit `renovate-config` directly or
-through `renovate-weekly` or `renovate-dev`. This lets the owner change toolchain
-inputs and image tags together with the Rust toolchain record. When changing a
-digest-pinned tag, the owner SHALL update its digest in the same change. The
-shared-CI owner SHALL record the approval revision and review the exception no
-later than 2027-03-08.
+Rust has no approved runtime profile. Under the bounded exceptions in
+[Intent Boundaries](#boundaries), repositories that inherit `renovate-config`
+directly or through `renovate-weekly` or `renovate-dev` MAY select the Rust
+compiler version without a REQ-010 runtime profile or its mise projection and
+repeat it in workflow inputs. The shared-CI owner SHALL be the sole update
+owner for compiler versions on the REQ-018 surfaces in those repositories.
+This lets the owner change toolchain inputs and image tags together with the
+Rust toolchain record.
+On covered exact-tag images, including the official `rust` image, the shared-CI
+owner owns the tag and Renovate owns only the same-tag digest, a separate update
+surface. When the shared-CI owner changes a digest-pinned tag, it SHALL update
+the digest in the same change. The shared-CI owner SHALL record the approval
+revision in the central change record and review the exception no later than 2027-03-08.
 The exception expires on that date or when Rust adopts an approved REQ-010
 runtime profile, whichever comes first.
 
@@ -647,17 +653,24 @@ SHALL enable Renovate PRs from GitHub vulnerability alerts. Internal
 owned by the protected, human-reviewed merge path. On legacy routes Dependabot
 owns security remediation and SHALL NOT create normal version-update pull requests.
 
-For repositories that inherit `renovate-config` directly or through
-`renovate-weekly` or `renovate-dev`, Renovate SHALL exclude Rust compiler
-updates in supported GitHub Actions toolchain inputs and in `rust-toolchain`
-and `rust-toolchain.toml`, including ranges and moving channels such as `stable`.
-For official Docker Hub `rust` images in Dockerfiles, Compose files and GitHub
-Actions container, service and `docker://` references, Renovate MAY pin or
-refresh a digest only on the same exact `x.y.z` tag. The tag MAY have a hyphen
-followed by lowercase alphanumeric variant segments separated by dots or hyphens
-(for example, `1.100.0-slim-trixie` or `1.100.0-alpine3.22`). Moving tags
-and references without a tag, including digest-only references, SHALL be
-excluded from all Renovate updates. The shared-CI owner SHALL own those changes.
+While the REQ-011 Rust exception is in effect, repositories that inherit
+`renovate-config` directly or through `renovate-weekly` or `renovate-dev` SHALL
+exclude all Renovate updates from the `rust-version` datasource, including
+ranges and moving channels such as `stable`. Sources include
+Renovate-supported GitHub Actions toolchain inputs, `rust-toolchain`,
+`rust-toolchain.toml`, Rust entries in asdf `.tool-versions` and proto
+`.prototools`, and Renovate's own Rust tool constraints.
+For Dockerfile, Compose and GitHub Actions references to the official Docker Hub
+`rust` image or `rustlang/rust`, including their `mirror.gcr.io/` and
+`public.ecr.aws/docker/` mirror forms, Renovate MAY pin or refresh a digest
+only on the same exact tag. An exact tag is `x.y.z` optionally followed by a
+hyphen and lowercase alphanumeric segments separated by dots or hyphens
+(for example, `1.100.0-slim-trixie` or `1.100.0-alpine3.22`). Renovate SHALL
+exclude all updates to other tags (including moving tags) and to references
+without a tag (including digest-only references). The shared-CI owner SHALL own
+every Rust compiler change excluded above. Other image names in these managers
+and images discovered by the devcontainer, Kubernetes or custom managers remain
+Renovate-owned.
 
 **Fit:** A transition verifies the intended repository, ordinary target, package
 coverage and updater access before transferring ownership. The control-plane
@@ -1774,8 +1787,8 @@ approved compatible tuples, assignments, integrity requirements and exact
 expiring exceptions. Each consumer commits `mise.toml` and `mise.lock`; a
 required released gate validates their exact assigned projection before locked
 installation. Unenrolled repositories retain their existing exact-lock authority.
-Workflow YAML does not duplicate runtime versions, except the Rust compiler
-version recorded under REQ-011.
+Workflow YAML does not duplicate runtime versions, except for Rust compiler
+inputs permitted by the REQ-011 exception.
 
 The supplied runtime-profile gate is read-only: direct Renovate mise updates,
 Node-engine updates and generic lock maintenance are disabled. Automatic
@@ -1843,12 +1856,15 @@ annotated custom managers own irreducible version literals. Exact ranges and
 digests remain pinned. Only the dev preset enables Renovate security PRs from
 GitHub alerts.
 
-`renovate-config` disables the `rust-version` datasource for the `github-actions`
-and `rust-toolchain` managers. Its Docker rules match the official `rust` image,
-including its Docker Hub registry aliases and official architecture namespaces,
-in `dockerfile`, `docker-compose` and `github-actions`. Only same-tag pins and
-digest refreshes on exact compiler tags pass those rules. Both `renovate-weekly` and
-`renovate-dev` inherit them.
+While the REQ-011 Rust exception is in effect, `renovate-config` disables the
+`rust-version` datasource across managers. The runtime projection rule also
+disables the `mise` manager. The image rules match `docker` dependencies in
+`dockerfile`, `docker-compose` and `github-actions`. They recognize `rust` on
+its own or under `library/`, an official architecture namespace or `rustlang/`.
+These names may have a `docker.io/`, `index.docker.io/`, `registry-1.docker.io/`
+or REQ-018 mirror prefix. Only same-tag pins and digest refreshes on
+exact compiler tags pass those rules. Both `renovate-weekly` and `renovate-dev`
+inherit them.
 
 The preset implements [REQ-012](#req-012---normal-update-cooldown).
 Renovate groups eligible patches, minors and digest refreshes across managers
