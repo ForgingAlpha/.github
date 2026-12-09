@@ -7,8 +7,8 @@ an effect. Source on protected main is active at merge. Product deployment and h
 ## Human Merge Boundary
 
 - Require pull requests, current-base checks and `CI` on protected branches. Require exact
-  current-head human approval and stale-approval dismissal outside the two dependency
-  merges into `dev` in REQ-024. Keep scanning and merge-shape protections independent.
+  current-head human approval and stale-approval dismissal outside Renovate's eligible
+  PRs into `dev` under REQ-024. Keep scanning and merge-shape protections independent.
 - Preserve personal human merges for all branch promotions, including separate security
   projections to main, exceptional CI overrides and changes to review or merge authority.
   This includes its protections, requester, proof producer, caller and enrollment.
@@ -67,9 +67,9 @@ CODEOWNERS check. Consider disclosure before adding a private repository to this
 
 ### Native auto-merge
 
-GitHub native auto-merge (`allow_auto_merge`) and merge queues SHALL be disabled in every
-repository. Reconcile any previously armed requests at cutover. The two Apps merge
-eligible dependency PRs into `dev` through the PR merge API. Every change to `main`
+At cutover, disable GitHub native auto-merge (`allow_auto_merge`) in every repository
+and reconcile previously armed requests. Keep merge queues disabled. Renovate merges
+its own eligible dependency PRs into `dev` through the PR merge API. Every change to `main`
 requires a PR that Leo reviews and merges.
 
 For historical native merges, the read-only observer reconciles an existing receipt
@@ -154,8 +154,9 @@ The alert can close at the `dev` merge. Use the permitted hotfix route if the ne
   Require classification before the protected source merge; an identical retry
   preserves its completion time and cannot manufacture pre-merge evidence.
 - The source merge must have ordered parents `[classified base, head]`
-  and the classified head tree. Record the actual merge actor and time. Apply the
-  Dependabot dev merge step below for a `dev` source. Leo reviews and merges a
+  and the classified head tree. Record the actual merge actor and time. For a `dev`
+  source, require designated team approval of the exact head before a human merges
+  or native auto-merge completes the PR where enabled. Leo reviews and merges a
   `main` source. Classification and required exact-head CI/CodeQL precede that merge. Later unrelated `dev` movement is allowed for a
   separate-dev source.
 
@@ -163,8 +164,6 @@ The alert can close at the `dev` merge. Use the permitted hotfix route if the ne
 
 These additional steps apply only when the classified source merges into dev. The current legacy
 projection observer recognizes a human source merge or a qualified historical native merge.
-Before relying on projection for an agent-App dev merge, qualify observation of that
-App's direct API merge and the resulting classified patch.
 
 - Enroll `security-patch-projection` with only the nonpersistent-branch, check and
   draft-PR writes it needs. Serialize by repository, target and lock path.
@@ -218,10 +217,12 @@ App's direct API merge and the resulting classified patch.
    Check `allow_auto_merge` in every repository, including main-only repositories.
    Turn it off wherever it is enabled.
 2. Create active organization branch rulesets `dev-human-review` from `25795345` and
-   `dev-update-authority` from `25795380`. Copy each original's rules and actors.
+   `dev-update-authority` from `25795380`. Leo copies each original's rules and actors
+   in the GitHub UI because the agent token cannot read the originals' actors.
    Set both to all repositories (`~ALL`, no exclusions) and only `refs/heads/dev`.
-   Add Mend Renovate (App ID `2740`) and `forgingalpha-agent-credential` as
-   **For pull requests only**. Verify the agent App's numeric ID in GitHub at cutover.
+   Add Mend Renovate (App ID `2740`) and Dependabot (App ID `29110`, slug `dependabot`,
+   owner `github`) as the only Apps on each bypass list. For both select **For pull requests only**
+   (REST `actor_type` = `Integration`, `bypass_mode` = `pull_request`).
 3. Before trimming, inspect the effective rules on both sampled repositories. The one
    with `dev` must show both originals and both new rulesets on `dev`, including team
    `20299307` for all files. The repository without `dev` must show neither new ruleset
@@ -257,22 +258,11 @@ App's direct API merge and the resulting classified patch.
   opening a lockfile-only PR for a transitive npm alert. Verify Mend can read the alerts
   and opens a security PR without a release age.
 - Confirm `allow_auto_merge` is off in repository settings and merge commits are available.
-  The two Apps use the PR merge API. Main-only shared repositories stay on the weekly policy.
+  Main-only shared repositories stay on the weekly policy.
 - Where the adopted route permits emergency PRs, have the App open a same-repository
   test PR from `hotfix/check-<date>` into `main`. Record the passing CI merge-flow
   step and close the PR unmerged. Check that `revert/<slug>` uses the same route
   and that `backmerge/<slug>` targets `dev`.
-- **Dependabot dev merge step.** Through the Foundry PR Monitor, the agent App
-  `forgingalpha-agent-credential` verifies the PR is a security update authored by
-  `dependabot[bot]` from a same-repository `dependabot/**` head into protected `dev`.
-  Recheck the exact head and current base, every required check green and every review
-  thread resolved. Merge by API with a merge commit and record the PR, head, base,
-  App and merge SHA. The agent App refuses every other PR and base, including `main`
-  and `staging`. Only the merge procedure enforces this limit; GitHub rulesets and
-  required checks cannot. Until Foundry's executor is qualified, the agent App merges
-  nothing into `dev`.
-- Audit merged PRs into `dev` by merge actor. For each merge by the agent App,
-  check the PR author. Any author other than `dependabot[bot]` is a violation Leo investigates.
 - Verify `renovate-branch-integrity` permits only Renovate and organization
   admins to create or update `renovate/**`. Resolve a broken bump through a
   separate human-reviewed fix PR into `dev`, then let Renovate rebase. Check a

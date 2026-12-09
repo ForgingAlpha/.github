@@ -77,7 +77,7 @@ class TeamReviewTests(unittest.TestCase):
                           self.prefix + "/branches/dev": self.branch, self.merge_path: self.merge, self.rules_path: [self.rule]}
         self.dev = self.review_ruleset(42, "dev-human-review", [
             {"actor_type": "Integration", "actor_id": 2740, "bypass_mode": "pull_request"},
-            {"actor_type": "Integration", "actor_id": 12345, "bypass_mode": "pull_request"},  # Fixture App
+            {"actor_type": "Integration", "actor_id": 29110, "bypass_mode": "pull_request"},
         ])
         self.detail_path = f"{self.prefix}/rulesets/42?includes_parents=true"
         self.review_ruleset(43, "thread-resolution", [])
@@ -269,11 +269,17 @@ class TeamReviewTests(unittest.TestCase):
                 self.refused()
 
     def test_dev_requires_exactly_two_pr_only_app_bypasses_when_visible(self):
-        renovate, agent = self.dev["bypass_actors"]
-        for actors in (None, [], [renovate], [agent], [renovate, renovate], [agent, dict(agent, actor_id=77)],
-                       [renovate, agent, dict(agent, actor_id=77)], [renovate, dict(agent, bypass_mode="always")],
-                       [dict(renovate, bypass_mode="exempt"), agent], [renovate, dict(agent, actor_type="Team")],
-                       [renovate, dict(agent, actor_id=0)], [renovate, dict(agent, actor_id=True)]):
+        renovate, dependabot = self.dev["bypass_actors"]
+        other_app = dict(dependabot, actor_id=77)
+        team = dict(dependabot, actor_type="Team", bypass_mode="always")
+        with patch.dict(self.dev, bypass_actors=[team, dependabot, renovate]):
+            self.assertEqual(self.run_entry()["ruleset_ids"], [42])
+        for actors in (None, [], [renovate], [dependabot], [renovate, renovate], [renovate, other_app],
+                       [renovate, dependabot, other_app], [renovate, dependabot, renovate],
+                       [renovate, dict(dependabot, bypass_mode="always")],
+                       [dict(renovate, bypass_mode="exempt"), dependabot], [renovate, team],
+                       [renovate, dict(dependabot, actor_id=0)], [renovate, dict(dependabot, actor_id=True)],
+                       [renovate, dependabot, {}]):
             with self.subTest(actors=actors), patch.dict(self.dev, bypass_actors=actors):
                 self.refused()
         del self.dev["bypass_actors"]

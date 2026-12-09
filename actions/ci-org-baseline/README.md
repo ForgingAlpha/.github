@@ -677,10 +677,10 @@ wildcard match. GitHub serves active rules through its metadata-read endpoint.
 A passing job records the readable rule and revision. Before relying on it for
 a cutover, the protection operator must verify the designated team's human
 membership, eligibility and Write grant, bypass settings, and effective coverage
-of all paths. The verifier checks that a visible bypass list has exactly two distinct
-PR-only Integration actors, one with Mend Renovate's App ID `2740` and one with a second
-positive ID. Leo verifies the second ID belongs to `forgingalpha-agent-credential`, checks
-the full actor lists on `dev-human-review` and `dev-update-authority` and records both
+of all paths. When the bypass list is visible on `dev-human-review`, the verifier requires
+exactly two Integration actors, Mend Renovate (`2740`) and Dependabot (`29110`), both in
+`pull_request` mode. Copied non-Integration actors are allowed. Leo checks the full
+actor lists on `dev-human-review` and `dev-update-authority` and records both
 new IDs before trimming the originals. Read-only responses can omit the actor list.
 [Operator checklist](../../docs/operator-checklist.md#dependency-proposal-enrollment)
 
