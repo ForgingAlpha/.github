@@ -14,6 +14,7 @@ ORGANIZATION = "ForgingAlpha"
 HUMAN_REVIEW_RULE = 25795345
 DEV_REVIEW = "dev-human-review"
 RENOVATE_APP_ID = 2740
+DEPENDABOT_APP_ID = 29110
 BRANCHES = {"dev", "staging", "main"}
 
 
@@ -111,13 +112,17 @@ def is_dev_review(rule, detail, team_id):
     # Read-only responses can omit actors. Leo verifies both App identities at cutover.
     if "bypass_actors" in detail:
         actors = detail["bypass_actors"]
-        baseline.require(isinstance(actors, list) and len(actors) == 2
-                         and all(isinstance(actor, dict) and actor.get("actor_type") == "Integration"
-                                 and actor.get("bypass_mode") == "pull_request"
-                                 and baseline.positive(actor.get("actor_id")) for actor in actors),
-                         "dev-human-review requires two pull-request-only App bypasses")
-        ids = {actor["actor_id"] for actor in actors}
-        baseline.require(len(ids) == 2 and RENOVATE_APP_ID in ids, "expected Renovate and a distinct agent App")
+        baseline.require(isinstance(actors, list), "invalid dev-human-review bypass list")
+        app_ids = []
+        for actor in actors:
+            baseline.require(isinstance(actor, dict) and isinstance(actor.get("actor_type"), str)
+                             and actor["actor_type"], "missing bypass actor type")
+            if actor["actor_type"] == "Integration":
+                baseline.require(baseline.positive(actor.get("actor_id")) and actor.get("bypass_mode") == "pull_request",
+                                 "dev-human-review requires pull-request-only App bypasses")
+                app_ids.append(actor["actor_id"])
+        baseline.require(len(app_ids) == 2 and set(app_ids) == {RENOVATE_APP_ID, DEPENDABOT_APP_ID},
+                         "expected only the Renovate and Dependabot App bypasses")
     return True
 
 
