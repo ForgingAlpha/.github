@@ -66,7 +66,8 @@ automation without copying workflow logic between repositories.
   ordinary integration route through pull requests with exact-head CI. On enrolled sites,
   the Mend Renovate App may merge its own eligible PRs into `dev`. Leo reviews the
   dependency changes at promotion and merges the PR to `main`.
-- Dependabot supplies alerts. On enrolled sites Renovate opens the security PR.
+- Dependabot supplies alerts. On enrolled sites, Dependabot security updates stay
+  enabled until a hosted run shows Renovate opening a lockfile-only PR for a transitive npm alert.
   On the legacy security route, every eligible Dependabot proposal,
   whether its source targets `main` or `dev`, retains trusted classification of
   GitHub's official vulnerability-alert-to-pull-request association and the exact
@@ -132,8 +133,9 @@ automation never executes untrusted pull-request code.
   belongs before merge. No existing required check or enrolled consumer gate may
   be deferred. Main membership makes the resulting source active; execution
   observations do not add another activation decision.
-- Each update has one PR producer. Renovate handles GitHub vulnerability alerts
-  on the `renovate-dev` route. Dependabot handles remediation on the legacy security
+- Each normal update has one PR producer. During the `renovate-dev` pilot,
+  Renovate and Dependabot may both propose a security fix. Merge one correct fix
+  and close the duplicate. Dependabot handles remediation on the legacy security
   route and has zero normal PR capacity.
 - On the Dependabot security route, urgency may bypass cooldown and release batching, never CI, source
   provenance, exact-patch verification, current-base verification, CodeQL or
@@ -388,14 +390,17 @@ REQ-027, including its prior route during migration. Runtime and tool proposals
 retain their required locks and integrity checks. Each proposal follows REQ-024.
 The central and weekly presets disable both `automerge` and `platformAutomerge`.
 Only `renovate-dev` enables `automerge`, for eligible PRs into `dev` including
-separate majors. Renovate calls the PR merge API for a merge commit.
+separate majors. GitHub Actions updates automerge into `dev` after a minimum release
+age of 3 days (30 days for majors). Each package replacement waits for review in a separate
+PR with automerge disabled. Renovate calls the PR merge API for a merge commit.
 All three presets keep `platformAutomerge` disabled. Shared
 automation becomes active on protected `main` after its complete gates pass.
 
 #### REQ-013 - Immediate Security Updates
 
-In a `renovate-dev` repository, Dependabot alerts SHALL remain enabled and the
-organization security configuration SHALL disable Dependabot security updates.
+In a `renovate-dev` repository, Dependabot alerts SHALL remain enabled.
+Dependabot security updates SHALL remain enabled until a hosted run shows
+Renovate opening a lockfile-only PR for a transitive npm alert.
 Renovate SHALL open security PRs into `dev` from GitHub's Dependabot alerts
 through `vulnerabilityAlerts`, without release age or weekly batching.
 OSV remediation stays disabled. Production follows the reviewed promotion in REQ-014.
@@ -634,14 +639,14 @@ coverage and updater access before transferring ownership. The control-plane
 operator SHALL record the authorized repository identities in the rollout's
 change record. A shared preset change SHALL account for all current inheritors
 and preserve the existing policy outside that recorded scope. Required CI validates
-the central presets, repository coverage and absence of overlapping ownership.
+the central presets, repository coverage and absence of overlapping normal-update ownership.
 Repositories using `renovate-config` or `renovate-weekly` SHALL keep a Dependabot
 inventory. CI checks its coverage of every surface and requires zero normal
 PR capacity. A `renovate-dev` repository SHALL omit both
 `.github/dependabot.yml` and `.github/dependabot.yaml`. Each enrolled repository
 selects its sole normal-update owner through its reviewed root Renovate config.
 Any explicit owner SHALL be `renovate`. Any explicit base SHALL match GitHub's
-observed default branch under the current route. A change of ownership leaves
+observed default branch under the current route. A change of normal-update ownership leaves
 no overlap or unmanaged interval.
 
 #### REQ-019 - Safe Generated-Lock Refresh

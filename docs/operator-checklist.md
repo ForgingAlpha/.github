@@ -301,8 +301,9 @@ These additional steps apply only when the classified source merges into dev.
   `layaslearninglab-site` on their protected default `dev`. In each repository,
   use the one-line root wrapper `{ "extends": ["local>ForgingAlpha/.github:renovate-dev"] }`.
   Keep any runtime profile assignment in `.github/update-policy.json` and
-  verify its base is `dev`. Remove the Dependabot YAML, retain alerts and the dependency graph, and apply
-  the organization security configuration that turns off Dependabot security updates.
+  verify its base is `dev`. Remove the Dependabot YAML and retain alerts and the dependency graph.
+  Keep Dependabot security updates enabled until a hosted run shows Renovate opening a
+  lockfile-only PR for a transitive npm alert.
   Verify Mend can read Dependabot alerts and opens a security PR without a release age.
 - Qualify the team verifier before trimming the old rules. Create the org-wide
   `dev-human-review` and `dev-update-authority` rulesets on `dev` from
@@ -317,8 +318,10 @@ These additional steps apply only when the classified source merges into dev.
   Renovate-authored PR from its guarded branch can merge only as a merge commit
   on a current base with resolved threads, green `CI` and every required workflow.
   Confirm no bypass on quality, scanning or branch-safety rules.
-- Verify normal release ages, separate majors and Tuesday batch creation. Open
-  dev PRs may rebase after the window. To pause Renovate set `"enabled": false`,
+- Verify normal release ages, separate majors and Tuesday batch creation. Check that
+  GitHub Actions updates automerge into `dev` after 3 days (30 for majors) and each package
+  replacement waits for review in a separate PR. Open dev PRs may rebase after the window.
+  To pause Renovate set `"enabled": false`,
   or use `"dependencyDashboardApproval": true` to hold new proposals. To freeze
   production, hold the promotion to `main`. Review dependencies, CodeQL, Copilot
   and the release browser matrix on that PR. Workers Builds deploys only `main`.
@@ -352,8 +355,8 @@ For the central and weekly presets, retain the existing enrollment procedure.
   `automerge` and `platformAutomerge`. Qualify a protected native merge request
   separately under REQ-024.
 - At setup and cutover, verify the dependency graph and Dependabot alerts are
-  enabled. For `renovate-dev`, verify the organization security configuration
-  disables Dependabot security updates and neither Dependabot YAML file exists.
+  enabled. For `renovate-dev`, verify both Dependabot YAML files are absent and the
+  organization keeps Dependabot security updates enabled until the [hosted pilot meets REQ-013](../README.md#req-013---immediate-security-updates).
   Confirm required CI detects exactly one update owner for every dependency surface.
 - Outside `renovate-dev`, verify that Dependabot security updates are enabled. An organization security
   configuration can apply these settings to selected existing repositories.

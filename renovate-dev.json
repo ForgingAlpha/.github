@@ -6,6 +6,19 @@
   "vulnerabilityAlerts": { "enabled": true },
   "packageRules": [
     { "description": "Never propose or merge onto any base other than dev", "matchBaseBranches": ["!/^dev$/"], "enabled": false, "automerge": false },
-    { "description": "Automerge every eligible update (majors included) into dev through the PR merge API once required checks pass; keep open PRs rebased outside the Tuesday window", "matchBaseBranches": ["/^dev$/"], "automerge": true, "automergeType": "pr", "automergeStrategy": "merge-commit", "updateNotScheduled": true }
+    { "description": "Automerge every eligible update (majors included) into dev through the PR merge API once required checks pass; keep open PRs rebased outside the Tuesday window", "matchBaseBranches": ["/^dev$/"], "automerge": true, "automergeType": "pr", "automergeStrategy": "merge-commit", "updateNotScheduled": true },
+    {
+      "description": "Wait three days before updating non-major GitHub Action references",
+      "matchManagers": ["github-actions"],
+      "matchDepTypes": ["action", "workflow"],
+      "matchUpdateTypes": ["minor", "patch", "pin", "digest", "pinDigest"],
+      "minimumReleaseAge": "3 days"
+    },
+    {
+      "description": "Hold each package replacement in a separate PR for review",
+      "matchUpdateTypes": ["replacement"],
+      "automerge": false,
+      "groupName": null
+    }
   ]
 }
