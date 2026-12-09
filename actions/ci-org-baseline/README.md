@@ -332,8 +332,10 @@ admission and without secrets. They are not trusted policy assertions.
 
 ## Existing tool literal custody
 
-The dev preset inherits the weekly policy and its existing exclusions. It adds
-GitHub vulnerability-alert PRs and PR-based automerge only into `dev`.
+The dev preset inherits the weekly exclusions and adds GitHub vulnerability-alert PRs
+and PR-based automerge only into `dev`. GitHub Actions updates, including digest and pin
+updates, wait 3 days (30 for majors). Each package replacement needs review in a separate
+PR. `updateNotScheduled` keeps open PRs rebased outside the weekly window.
 The approved Renovate presets contain no custom manager. The update-ownership
 validator rejects unapproved manager configuration. There are
 no literal-manager file patterns to relocate. Keep existing actionlint version/checksum,
@@ -656,7 +658,9 @@ On `main` and `staging` the verifier requires organization rule `25795345`.
 On `dev` it accepts the original alone, either `dev-human-review-enrolled`
 or `dev-human-review-other` alone, or the original alongside either twin during overlap.
 Both twins on the same repository fail verification. The verifier reads the active
-ForgingAlpha ruleset details by ID to identify each twin by name. It records the accepted IDs. Each accepted
+ForgingAlpha ruleset details by ID to identify each twin by name. It accepts the enrolled twin
+only on a site in `ENROLLED_SITES`. When conditions are visible, both twins must target
+only `refs/heads/dev` with no exclusions. It records the accepted IDs. Each accepted
 rule must require stale-review dismissal, at least one approval from the PR
 review rule, and at least one approval from team `20299307` using
 the canonical file list `["*"]`. Later exclusions can remove paths from a

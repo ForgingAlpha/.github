@@ -21,7 +21,7 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 WORKFLOW = ".github/workflows/verify-team-review.yml"
-NAME, ID = "ForgingAlpha/example", 7123
+NAME, ID = "ForgingAlpha/turnkeyleads-site", 960093720
 REPO = {"full_name": NAME, "id": ID}
 BASE, HEAD, MERGE = ("a" * 40, "b" * 40, "c" * 40)
 TOKEN = "fixture-local-read-only"
@@ -52,34 +52,38 @@ class TeamReviewTests(unittest.TestCase):
                                                    "commit", "-qm", "fixture checking source"]):
             subprocess.run(["git", *args], cwd=self.source, check=True, capture_output=True)
         self.sha = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=self.source, text=True).strip()
+        self.set_repository(REPO)
+        self.links = {}
+        self.calls = []
+
+    def set_repository(self, repo):
         self.pr = {"number": 42, "state": "open", "merge_commit_sha": MERGE,
-                   "base": {"repo": REPO.copy(), "ref": "dev", "sha": BASE},
-                   "head": {"repo": REPO.copy(), "ref": "task/example", "sha": HEAD}}
-        self.event = {"repository": REPO.copy(), "number": 42, "pull_request": self.pr}
+                   "base": {"repo": repo.copy(), "ref": "dev", "sha": BASE},
+                   "head": {"repo": repo.copy(), "ref": "task/example", "sha": HEAD}}
+        self.event = {"repository": repo.copy(), "number": 42, "pull_request": self.pr}
         self.env = {"GITHUB_SERVER_URL": "https://github.com", "GITHUB_API_URL": "https://api.github.com",
-                    "GITHUB_REPOSITORY": NAME, "GITHUB_REPOSITORY_ID": str(ID), "GITHUB_EVENT_NAME": "pull_request",
+                    "GITHUB_REPOSITORY": repo["full_name"], "GITHUB_REPOSITORY_ID": str(repo["id"]), "GITHUB_EVENT_NAME": "pull_request",
                     "GITHUB_EVENT_PATH": str(self.workspace / "event.json"), "GITHUB_REF": "refs/pull/42/merge",
                     "GITHUB_SHA": MERGE, "GITHUB_BASE_REF": "dev", "GITHUB_HEAD_REF": "task/example",
                     "DEFINING_SHA": self.sha, "GITHUB_TOKEN": TOKEN}
-        self.prefix = "/repos/" + NAME
+        self.prefix = "/repos/" + repo["full_name"]
         self.rules_path = self.prefix + "/rules/branches/dev?per_page=100&page=1"
         self.merge_path = self.prefix + "/git/commits/" + MERGE
         self.merge = {"sha": MERGE, "parents": [{"sha": BASE}, {"sha": HEAD}]}
         self.rule = copy.deepcopy(RULE)
         self.live_pr = copy.deepcopy(self.pr)
         self.branch = {"name": "dev", "protected": True, "commit": {"sha": BASE}}
-        self.responses = {self.prefix: REPO.copy(), self.prefix + "/pulls/42": self.live_pr,
+        self.responses = {self.prefix: repo.copy(), self.prefix + "/pulls/42": self.live_pr,
                           self.prefix + "/branches/dev": self.branch, self.merge_path: self.merge, self.rules_path: [self.rule]}
         self.enrolled = self.review_ruleset(42, "dev-human-review-enrolled",
                                             [{"actor_type": "Integration", "actor_id": 2740, "bypass_mode": "pull_request"}])
         self.review_ruleset(43, "thread-resolution", [])
         self.other = self.review_ruleset(44, "dev-human-review-other", [])
-        self.links = {}
-        self.calls = []
 
     def review_ruleset(self, identity, name, actors):
         detail = {"id": identity, "source_type": "Organization", "source": "ForgingAlpha", "target": "branch",
-                  "enforcement": "active", "name": name, "bypass_actors": actors}
+                  "enforcement": "active", "name": name, "bypass_actors": actors,
+                  "conditions": {"ref_name": {"include": ["refs/heads/dev"], "exclude": []}}}
         self.responses[f"{self.prefix}/rulesets/{identity}?includes_parents=true"] = detail
         return detail
 
@@ -228,6 +232,30 @@ class TeamReviewTests(unittest.TestCase):
                      [threads], [dict(twin, ruleset_source="Other")], [dict(twin, ruleset_source_type="Repository")]):
             with self.subTest(rows=rows), patch.dict(self.responses, {self.rules_path: rows}):
                 self.refused()
+
+    def test_unlisted_repository_refuses_enrolled_twin_even_with_hidden_actors(self):
+        self.set_repository({"full_name": "ForgingAlpha/example", "id": 7123})
+        del self.enrolled["bypass_actors"]
+        twin = dict(self.rule, ruleset_id=42)
+        for rows in ([twin], [self.rule, twin]):
+            with self.subTest(rows=rows), patch.dict(self.responses, {self.rules_path: rows}):
+                with self.assertRaisesRegex(SystemExit, "enrolled twin outside approved sites"):
+                    self.run_entry()
+        self.responses[self.rules_path] = [dict(self.rule, ruleset_id=44)]
+        self.assertEqual(self.run_entry()["ruleset_ids"], [44])
+
+    def test_dev_twins_require_exact_dev_ref_when_conditions_are_visible(self):
+        for detail in (self.enrolled, self.other):
+            self.responses[self.rules_path] = [dict(self.rule, ruleset_id=detail["id"])]
+            for conditions in (None, {}, {"ref_name": {"include": ["refs/heads/dev"]}},
+                               {"ref_name": {"include": ["refs/heads/dev", "refs/heads/main"], "exclude": []}},
+                               {"ref_name": {"include": ["refs/heads/dev"], "exclude": ["refs/heads/dev"]}}):
+                with self.subTest(name=detail["name"], conditions=conditions), patch.dict(detail, conditions=conditions):
+                    with self.assertRaisesRegex(SystemExit, "dev review twin must target only refs/heads/dev"):
+                        self.run_entry()
+            with patch.dict(detail):
+                del detail["conditions"]
+                self.assertEqual(self.run_entry()["ruleset_ids"], [detail["id"]])
 
     def test_dev_twin_checks_name_source_and_active_ruleset_identity(self):
         twin = dict(self.rule, ruleset_id=42)

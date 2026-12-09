@@ -2,8 +2,8 @@
 """Check coverage for detected dependency surfaces.
 
 Only renovate-dev covers surfaces without a Dependabot config. A config alongside
-renovate-dev is an error. The renovate-config and renovate-weekly presets require zero-limit
-Dependabot inventory even when no surfaces are detected.
+renovate-dev is an error. The renovate-config and renovate-weekly presets require a
+Dependabot inventory even when no surfaces are detected. ci-update-ownership enforces the zero limit.
 """
 
 from __future__ import annotations

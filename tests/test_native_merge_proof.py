@@ -12,7 +12,7 @@ sys.path.insert(0, str(ROOT / "actions/native-auto-merge"))
 import proof
 import protection
 
-REPO = "ForgingAlpha/example"
+REPO = "ForgingAlpha/turnkeyleads-site"
 TARGET = {"id": 200, "full_name": REPO}
 BASE, HEAD, MERGE, TREE = (letter * 40 for letter in "abce")
 BOT = {"id": 77, "type": "Bot", "login": "request[bot]", "node_id": "BOT-node"}
@@ -45,7 +45,8 @@ class API:
                             "source_type": "Organization", "enforcement": "active", "target": "branch",
                             "updated_at": "2026-08-01T10:00:00Z", "conditions": {},
                             "rules": [{"type": RULE["type"], "parameters": deepcopy(RULE["parameters"])}]}
-        self.twin_detail = dict(self.rule_detail, id=42, name="dev-human-review-other")
+        self.twin_detail = dict(self.rule_detail, id=42, name="dev-human-review-other",
+                                conditions={"ref_name": {"include": ["refs/heads/dev"], "exclude": []}})
         digest, _ = protection.snapshot(self, REPO, "dev", self.rules)
         self.policy = dict(POLICY, ruleset_qualification={"observed_at": "2026-08-01T11:00:00Z", "sha256": digest})
         self.writes = []
@@ -98,7 +99,7 @@ class API:
         raise AssertionError(path)
 
     def graphql(self, query, variables):
-        assert variables == {"owner": "ForgingAlpha", "name": "example", "number": 12}
+        assert variables == {"owner": "ForgingAlpha", "name": "turnkeyleads-site", "number": 12}
         graph = deepcopy(self.graph)
         if "history:" in query:
             transitions = [dict({"__typename": "BaseRefChangedEvent"}, **ev) for ev in graph["transitions"]["nodes"]]

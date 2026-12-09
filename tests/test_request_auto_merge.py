@@ -87,7 +87,8 @@ class GitHub:
             ident = row["ruleset_id"]
             self.rows[f"{PREFIX}/rulesets/{ident}?includes_parents=true"] = {
                 "id": ident, "node_id": f"ruleset-{ident}", "enforcement": "active", "source": row["ruleset_source"],
-                "source_type": row["ruleset_source_type"], "target": "branch", "conditions": {"ref_name": {"include": ["dev"]}},
+                "source_type": row["ruleset_source_type"], "target": "branch",
+                "conditions": {"ref_name": {"include": ["refs/heads/dev"], "exclude": []}},
                 "updated_at": "2026-08-01T10:00:00.350Z", "rules": [{"type": row["type"], "parameters": row["parameters"]}]}
         fingerprint, _ = armer.snapshot(self, REPO, "dev", armer.effective_rules(self, REPO, "dev"))
         self.policy = {"repository_id": RID, "branch": "dev", "requester_id": REQUESTER, "proof_app_id": PROOF_APP,
