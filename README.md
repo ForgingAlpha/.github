@@ -1020,14 +1020,16 @@ Every change to `main` requires a PR that Leo reviews and merges.
 | Commercial application designated for paid production | Task to `dev`, fixed reviewed release candidate to protected `staging`, then same-repository protected `staging` to protected `main`. |
 | Main-only shared tooling | Nonpersistent task to protected `main`. |
 
-On direct and staged routes, the forgingalpha-agent GitHub App SHALL author emergency
-PRs to `main` from a same-repository `hotfix/<slug>` or `revert/<slug>` branch.
+The emergency exception operates under control-plane ASR-AUTH-005 as amended by the production hotfix route.
+On direct and staged routes, where the repository's adopted release route permits it,
+the `forgingalpha-agent-credential` GitHub App SHALL author the PR to `main`
+from a same-repository `hotfix/<slug>` or `revert/<slug>` branch.
 Leo SHALL review and merge the PR under the usual production gates. The App SHALL
 then open a PR to `dev` from a temporary `backmerge/<slug>` cut from the resulting
 `main`. Merge it before the next promotion from `dev` toward `main`.
 
-A security fix merged into `dev` SHALL reach `main` within 7 calendar days of that merge.
-Use the hotfix route if the fix cannot wait for the next promotion.
+A security fix SHALL reach `main` within 7 calendar days of landing in `dev` (the default until Leo sets another).
+Use the permitted hotfix route if the next promotion would miss the deadline.
 
 Before the first paid production release, qualify the commercial application's
 actual staging environment and release route. The accountable release owner
@@ -1052,6 +1054,12 @@ Verify the exact protected source tip and target for promotions. Refuse persiste
 sources as development tasks, forks masquerading as promotion branches, stale
 releases and unproved repairs. Qualify a new paid route on its actual consumer
 before allowing production release.
+Exercise both emergency head prefixes against `main` on the direct and staged routes.
+Verify admission checks the live same-repository PR and protected base tip, and rejects
+forks and emergency admission to `staging`. Check the PR record for App authorship
+and Leo's review and merge of the exact revision. Verify the App opened the back-merge
+from the resulting `main` tip and it landed in `dev` before the next promotion.
+For a security fix, compare the `dev` and `main` merge dates against the applicable deadline.
 
 #### REQ-028 - Consumer Qualification
 
@@ -1233,8 +1241,8 @@ Renovate merges its eligible updates and the agent App merges eligible Dependabo
 security fixes only into protected dev under REQ-024. The main-only shared repositories
 (control-plane, .github and ci) accept task PRs against main. Leo reviews and merges each one. A direct site
 release binds the current same-repository dev commit and the current protected
-main base. Only `turnkey-platform` and `layaslearninglab-platform` use staging
-once sales start. A staged application refuses an ordinary dev-to-main shortcut even if staging
+main base. Staging is reserved for products assigned the staged route in `routes.json`.
+A staged application refuses an ordinary dev-to-main shortcut even if staging
 is missing. Its release owner freezes the integrated dev revision, checks the
 whole batch and binds the nonpersistent promotion task, active release and
 staging base. After staging integration, verify the staged candidate in its
@@ -1245,8 +1253,11 @@ security, push-event and protection consumers before activation.
 For a production incident, roll back the Cloudflare Workers deployment first.
 Every push to `main` redeploys, so merge the emergency PR before anything else lands
 there. CI checks the open PR's repository identities, refs and commits and the
-protected `main` tip. The App authors both PRs so Leo can approve them. The
-temporary back-merge branch lets the App update it against `dev` during review.
+protected `main` tip. The App authors both PRs so Leo can approve them. GitHub's
+**Revert** button creates `revert-<n>-<branch>`, which the emergency check does
+not admit. The App uses `revert/<slug>`. To reconcile with `dev`, update the
+temporary back-merge branch. Merging `dev` into `main` would reverse the flow,
+and the check rejects `main` as a PR head into `dev`.
 
 For a staged release the owner records the dev merge hold before taking the
 batch snapshot. Every merge route honors the hold through verified staging integration

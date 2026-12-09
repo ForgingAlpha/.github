@@ -65,27 +65,12 @@ CODEOWNERS check. Consider disclosure before adding a private repository to this
    workflow rule last. Keep the published verifier available at its qualified path
    until every rule requiring it has been retired or migrated.
 
-### Native auto-merge and production hotfixes
+### Native auto-merge
 
 Keep GitHub native auto-merge (`allow_auto_merge`) and merge queues disabled in every
 repository. Reconcile any previously armed requests at cutover. The two Apps merge
 eligible dependency PRs into `dev` through the PR merge API. Every change to `main`
 requires a PR that Leo reviews and merges.
-
-Use these steps for a production emergency on a direct or staged route.
-
-1. Roll back the Cloudflare Workers deployment first. Every push to `main` redeploys,
-   so merge the revert or hotfix before anything else lands on `main`.
-2. Have the forgingalpha-agent GitHub App open the PR to `main` from a same-repository
-   `hotfix/<slug>` or `revert/<slug>`. Leo reviews and merges it with team approval,
-   strict current-base `CI`, CodeQL, Copilot review, resolved threads and a merge commit.
-   GitHub prevents authors from approving their own PRs.
-3. Have the App cut `backmerge/<slug>` from the resulting `main` and open a PR to `dev`.
-   GitHub's Update branch is unavailable for a protected head. Land the back-merge
-   before the next promotion from `dev` toward `main`.
-
-Promote a security fix to `main` within 7 calendar days of its merge into `dev` (proposed default, Leo may change).
-The alert can close at the `dev` merge. Use the hotfix route if the next promotion is too late.
 
 For historical native merges, the read-only observer reconciles an existing receipt
 with the actual PR and merge commit.
@@ -93,6 +78,25 @@ with the actual PR and merge commit.
 ```bash
 python3 -I -B actions/native-auto-merge/observe.py OWNER/REPO PR_NUMBER MERGE_COMMIT
 ```
+
+### Emergency route to main
+
+Use these steps on a direct or staged route where the repository's adopted release route permits it.
+
+1. Leo rolls back the Cloudflare Workers deployment first. Every push to `main` redeploys,
+   so merge the revert or hotfix before anything else lands on `main`.
+2. Have the `forgingalpha-agent-credential` GitHub App open the PR to `main` from a same-repository
+   `hotfix/<slug>` or `revert/<slug>`. GitHub's **Revert** button creates `revert-<n>-<branch>`,
+   which the emergency check rejects. The App uses `revert/<slug>`. Leo reviews and merges the exact revision with team approval,
+   strict current-base `CI`, CodeQL, Copilot review, resolved threads and a merge commit.
+   GitHub prevents authors from approving their own PRs.
+3. Have the App cut `backmerge/<slug>` from the resulting `main` and open a PR to `dev`.
+   Resolve conflicts on that branch. Merging `dev` into `main` would reverse the flow,
+   and the check rejects `main` as a head into `dev`. Land the back-merge before the
+   next promotion from `dev` toward `main`.
+
+Promote a security fix to `main` within 7 calendar days of landing in `dev` (the default until Leo sets another).
+The alert can close at the `dev` merge. Use the permitted hotfix route if the next promotion would miss the deadline.
 
 ## Shared Checks, Main Source And Recovery
 
@@ -244,8 +248,10 @@ App's direct API merge and the resulting classified patch.
   and opens a security PR without a release age.
 - Confirm `allow_auto_merge` is off in repository settings and merge commits are available.
   The two Apps use the PR merge API. Main-only shared repositories stay on the weekly policy.
-- Confirm the merge-flow check admits same-repository `hotfix/<slug>` and `revert/<slug>`
-  PRs to `main` and a `backmerge/<slug>` PR to `dev`.
+- Where the adopted route permits emergency PRs, have the App open a same-repository
+  test PR from `hotfix/check-<date>` into `main`. Record the passing CI merge-flow
+  step and close the PR unmerged. Check that `revert/<slug>` uses the same route
+  and that `backmerge/<slug>` targets `dev`.
 - **Dependabot dev merge step.** Through the Foundry PR Monitor, the agent App
   `forgingalpha-agent-credential` verifies the PR is a security update authored by
   `dependabot[bot]` from a same-repository `dependabot/**` head into protected `dev`.
