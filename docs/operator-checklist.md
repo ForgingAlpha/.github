@@ -344,7 +344,8 @@ These additional steps apply only when the classified source merges into dev.
 - When a `renovate-dev` repository references an exact-tag `rust` image (Dockerfile
   `FROM`, Compose `image:` or workflow `container:`), confirm Renovate opens a
   separate PR for a digest refresh and automerges it into `dev` once required
-  checks pass, without the 3-day hold; otherwise record not applicable.
+  checks pass, on any day and with no release-age wait; otherwise record not
+  applicable.
 
 For the central and weekly presets, retain the existing enrollment procedure.
 
