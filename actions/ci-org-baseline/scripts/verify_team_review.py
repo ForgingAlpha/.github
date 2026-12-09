@@ -108,8 +108,8 @@ def is_dev_review_twin(rule, detail, team_id, repository, allow_enrolled):
     if name not in (ENROLLED_REVIEW, OTHER_REVIEW):
         baseline.require(not names_team, "unexpected organization ruleset requires the designated team")
         return False
-    baseline.require(allow_enrolled or name != ENROLLED_REVIEW, "native auto-merge is disabled on enrolled sites")
     baseline.require(name != ENROLLED_REVIEW or repository in ENROLLED_SITES, "enrolled twin outside approved sites")
+    baseline.require(allow_enrolled or name != ENROLLED_REVIEW, "native auto-merge is disabled on enrolled sites")
     if "conditions" in detail:
         conditions = detail["conditions"]
         baseline.require(isinstance(conditions, dict)

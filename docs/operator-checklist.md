@@ -69,7 +69,7 @@ CODEOWNERS check. Consider disclosure before adding a private repository to this
 
 Keep GitHub native auto-merge and merge queues disabled on `renovate-dev` sites.
 The Mend App uses the PR merge API on its own eligible dependency PRs into `dev`.
-Every change to `main` requires a promotion PR that Leo merges.
+Every change to `main` requires a PR that Leo reviews and merges.
 Use the dependency enrollment steps below for these sites.
 
 The target repository’s owner selects its ordinary paths and security-source policy.
@@ -307,14 +307,15 @@ These additional steps apply only when the classified source merges into dev.
   Verify Mend can read Dependabot alerts and opens a security PR without a release age.
 - Leo makes the ruleset changes. Grant the bypass per repository, never organization-wide.
   Until Leo approves more, the explicit list may contain at most the four sites above.
-  Adding a site to `ENROLLED_SITES` in `verify_team_review.py` requires a reviewed change.
-  Add each site only after its enrollment PR merges and its prerequisites are verified.
+  `ENROLLED_SITES` in `verify_team_review.py` already contains all four approved sites.
+  Adding another site to the verifier requires a reviewed change.
 - Copy the protections from review rule `25795345` and update rule `25795380` to dev-only twins.
   Include only the list in `dev-human-review-enrolled` and `dev-update-authority-enrolled`.
   Preserve the original actors and add Mend Renovate (App ID `2740`) **for pull requests only**.
   In `dev-human-review-other` and `dev-update-authority-other`, target all repositories
   excluding the list and keep only the original actors, with no Renovate bypass.
-  Record all four IDs. Update both enrolled include lists and both other exclude lists together.
+  Record all four IDs. After a site's enrollment PR merges and its prerequisites are verified,
+  add it to both enrolled include lists and both other exclude lists together.
 - Qualify the team verifier while both originals still cover `dev`. Inspect effective rules on
   one enrolled and one unenrolled repository. Each must show both originals and exactly its
   own review and update twins. Verify team `20299307` covers all files. Inspect the repository
