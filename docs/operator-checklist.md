@@ -304,7 +304,7 @@ These additional steps apply only when the classified source merges into dev.
   repository with a `default.json` can take precedence during discovery. Verify
   which preset Mend actually selected. Existing consumers may retain the
   `renovate-weekly` alias, an explicit matching base, and reviewed package splits.
-  Keep the local update-policy file for an assigned runtime profile. Reconcile
+  Keep the local update-policy file for consumers of the mise projection gate. Reconcile
   existing updater PRs at cutover so each dependency has one ordinary updater.
 - After the shared preset reaches protected `main`, inspect the effective config
   and run history in Mend. Verify both preset names resolve to the same weekly
@@ -499,7 +499,7 @@ interfaces. Source qualification alone does not authorize a hosted change.
 
 1. Retain complete consumer tree/base, product-owned required static/test obligations
    (including an attributable explicit no-tests decision when applicable), actual
-   runtime assignment and complete current release-route declaration.
+   Astro runtime declarations or applicable catalog assignment, and complete current release-route declaration.
    Confirm all tracked Markdown meets the central rules and byte limits; retain any
    additional product rules as selected static checks. Unsupported workspaces, missing
    inputs or unknown scope block that consumer rather than select bootstrap.
@@ -536,10 +536,11 @@ check identities on the exact target. Source on main is already active after hum
 merge; consumer settings qualification is a separate obligation. Existing Q6 results cannot
 prove the candidate topology.
 
-Before any application enrollment, execute the actual pinned mise setup, owned locked
-install, fresh clean-tree admission and full Astro static/test sequence on an eligible
-locked fixture. Record installation side effects and repair any unsupported output;
-mocked command success is insufficient. `MISE_TRUSTED_CONFIG_PATHS` is exported as the
+Before Astro enrollment, exercise pinned Node setup from `.node-version`, the
+declared npm installation, fresh clean-tree admission and the full static/test
+sequence on an eligible fixture. Record installation side effects and repair any
+unsupported output. For Rust and mixed profiles, exercise the pinned mise setup
+and locked install. `MISE_TRUSTED_CONFIG_PATHS` is exported as the
 workspace root, while setup executes in the trusted source directory. Runtime version
 and projection validation are separate from runtime-owner binary/backend provenance.
 Consumer actionlint ignore configuration remains inherited behavior; the independent

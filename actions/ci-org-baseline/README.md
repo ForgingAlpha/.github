@@ -19,8 +19,9 @@ Human source integration and hosted effects retain their existing authorization.
 
 `enrollment.json` is accepted configuration only from the admitted checking-source
 revision. It cannot assign runtime versions, prove hosted rights, or grant itself
-operational eligibility. `runtime-profiles/catalog.json` and
-its existing validator own repository runtime assignments and exact tuples.
+operational eligibility. Astro sites own their Node and npm declarations.
+`runtime-profiles/catalog.json` and its validator own the assignments and exact
+tuples for profile-governed runtimes.
 GitHub supplies observations of current PR/base, effective rules and
 actual run results. Receipts and job outputs are derived evidence, never new policy.
 A consumer manifest proves observed shape, not entitlement to select a smaller profile.
@@ -215,7 +216,13 @@ bounded implementation must not claim support or drop an input to pass.
 
 ## Runtime boundaries
 
-All central application profiles require an active repository assignment in the
+An Astro-only profile reads Node from the tracked repository-root `.node-version`
+and npm from each package's tracked `package.json#packageManager`. Node must be
+`MAJOR.MINOR.PATCH` and all packages must select the same `npm@MAJOR.MINOR.PATCH`.
+Both product jobs use pinned `actions/setup-node`, install that exact npm globally,
+and verify the running Node and npm before executing package commands.
+
+Rust and mixed profiles require an active repository assignment in the
 existing runtime catalog and pass its `validate_catalog`, `validate_policy_assignment`
 and `validate_projection` contracts. Use the repository-root tracked mise.toml and
 mise.lock and root update-policy projection. Each component consumes that same tuple;
@@ -339,7 +346,7 @@ helpers accept those trusted values as fixed parameters. Central code may read o
 exact explicitly named keys at those fixed source paths using existing PyYAML; validate
 types/expected shape and never evaluate run text or a generic YAML command definition.
 The fixed reads are ci-github-actions/action.yml Install actionlint step env keys
-ACTIONLINT_VERSION/ACTIONLINT_SHA256, ci-astro/action.yml Install exact locked runtime
+ACTIONLINT_VERSION/ACTIONLINT_SHA256, ci-elixir/action.yml Install exact locked runtime
 step with.version, and ci-rust/action.yml Install cargo-audit step
 env.CARGO_AUDIT_VERSION. Missing/duplicate named steps or keys fail.
 Where an existing version is in a command, expose the unchanged value as an owner YAML

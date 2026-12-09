@@ -159,33 +159,31 @@ runs:
       if: ${{ github.repository != 'ForgingAlpha/.github' && github.event_name == 'pull_request' }}
       uses: ForgingAlpha/.github/actions/ci-dependency-review@main
 
-    - name: Validate exact runtime lock
+    - name: Read exact Node and npm versions
+      id: runtime
       shell: bash
       working-directory: ${{ inputs.working-directory }}
+      run: python3 -I "$GITHUB_ACTION_PATH/scripts/read_runtime.py" "$GITHUB_WORKSPACE/.node-version" >> "$GITHUB_OUTPUT"
+
+    - name: Install declared Node.js
+      uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      with:
+        node-version-file: .node-version
+        package-manager-cache: false
+
+    - name: Install declared npm and verify both versions
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        DECLARED_NODE: ${{ steps.runtime.outputs.node }}
+        DECLARED_NPM: ${{ steps.runtime.outputs.npm }}
       run: |
         set -euo pipefail
-        for file in mise.toml mise.lock; do
-          [ -f "${file}" ] || {
-            echo "✗ Required runtime file '${file}' is missing."
-            echo "  WHY: Astro CI and local development must use one exact Node runtime."
-            echo "  HOW: commit mise.toml and a regenerated mise.lock."
-            exit 1
-          }
-        done
-
-    - name: Install exact locked runtime
-      uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
-      with:
-        version: 2026.8.3
-        working_directory: ${{ inputs.working-directory }}
-        install: true
-        install_args: --locked
-        cache: true
-
-    - name: Record resolved runtime
-      shell: bash
-      working-directory: ${{ inputs.working-directory }}
-      run: mise current
+        npm install --global "npm@${DECLARED_NPM}"
+        node_version="$(node --version)"
+        npm_version="$(npm --version)"
+        echo "Expected Node v${DECLARED_NODE} and npm ${DECLARED_NPM}, found Node ${node_version} and npm ${npm_version}."
+        [[ "${node_version}" == "v${DECLARED_NODE}" && "${npm_version}" == "${DECLARED_NPM}" ]]
 
     - name: Install dependencies
       run: bash "$GITHUB_ACTION_PATH/scripts/check_astro.sh" legacy install

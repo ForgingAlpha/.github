@@ -76,9 +76,10 @@ automation without copying workflow logic between repositories.
   patch-proof obligations, required checks and exact human approval without
   inventing a second source merge or cross-branch projection.
 - Static and cross-cutting checks run once; parallel test lanes remain lean.
-- Organization runtime profiles and compatible version tuples have one
-  control-plane owner. Every consumer commits an exact, integrity-bearing mise
-  projection of its assigned approved profile so local and CI execution remain
+- Astro sites own their exact Node and npm declarations. Organization runtime
+  profiles and compatible tuples have one control-plane owner. Consumers of
+  those profiles commit exact, integrity-bearing mise projections of their
+  approved assignments so local and CI execution remain
   reproducible, and required CI rejects unapproved or internally inconsistent
   projections.
 - External automation dependencies are immutable and integrity-verifiable.
@@ -102,7 +103,8 @@ enforcement.
 `.github` owns approved runtime profiles, compatibility tuples,
 artifact-integrity requirements, upgrade policy, repository assignments, and
 bounded exceptions. Consumer repositories own product behavior, services,
-runtime commands, deployment configuration, secrets, data, and the committed
+runtime commands, deployment configuration, secrets and data. Astro sites own
+their Node and npm version declarations. Profile consumers own the committed
 `mise.toml`/`mise.lock` projection used to execute their assigned profile; they
 do not independently choose governed runtime versions. Agents never receive
 operator SSH keys or personal credentials. The general-purpose
@@ -322,15 +324,18 @@ documented active-source exception. This does not relax third-party pins.
 
 #### REQ-010 - Centrally Governed Exact Runtime
 
-Application runtime version choices SHALL come from a versioned runtime profile
-owned by `.github`. Each consumer repository SHALL commit an exact
-`mise.toml`/`mise.lock` projection of its assigned profile for local and CI use,
+Astro sites SHALL pin Node in the repository-root `.node-version` and npm in
+the package's `package.json#packageManager`. CI SHALL install and verify both
+exact versions before `npm ci`. Other application runtimes SHALL come from a
+versioned runtime profile owned by `.github`. Each profile consumer SHALL commit an
+exact `mise.toml`/`mise.lock` projection of its assigned profile for local and CI use,
 and SHALL NOT duplicate runtime versions in workflow inputs. Any temporary
 deviation SHALL be centrally recorded with its reason, owner, and expiration.
 
-**Fit:** CI fails before compilation when the lock is missing, stale,
-incomplete, inconsistent with the assigned central profile, or covered only by
-an absent or expired exception.
+**Fit:** Astro CI rejects a missing or inexact declaration and a mismatched
+installed version. For profile consumers, CI fails before compilation when the
+lock is missing, stale, incomplete, inconsistent with the assigned central
+profile, or covered only by an absent or expired exception.
 
 #### REQ-011 - Complete Update Coverage
 
@@ -340,7 +345,7 @@ container image, and installed external plugin it contains.
 
 **Fit:** Deterministic validation reports any manifest, nested Action directory,
 runtime declaration, lock, or version literal without supported management or a
-narrow documented exception. The central runtime-profile declaration is the
+narrow documented exception. For profile-governed runtimes the central declaration is the
 sole update-owned runtime source; consumer mise declarations and locks are
 derived projections rather than independent owners.
 
@@ -1522,8 +1527,8 @@ REQ-004 and REQ-010:
   and approved locked runtime/tools. Static work includes formatting, Clippy with
   warnings denied, dead-code compilation and dependency audit. Product test lanes
   run all declared targets/features and owner-required tests with locked inputs.
-- Astro binds each declared package root, tracked `package.json` and package lock,
-  and approved `mise.toml`/`mise.lock` runtime projection. Locked installation,
+- Astro binds each declared package root, tracked `package.json` and package lock.
+  Astro-only sites select Node and npm from their native declarations. Locked installation,
   formatting, lint, Astro type checking and build checks form the static surface;
   product test lanes run the owner-required test commands. Missing commands or
   tools fail rather than silently omit promised coverage.
@@ -1693,15 +1698,21 @@ failed, cancelled, or skipped.
 
 ### Runtime And Cache Model
 
-Runtime authority is enrolled per consumer. The versioned profile catalog owns
+Astro CI reads an exact `MAJOR.MINOR.PATCH` from the site's root `.node-version`
+and `npm@MAJOR.MINOR.PATCH` from each selected package's `packageManager`.
+It uses pinned `actions/setup-node`, installs the declared npm globally, and checks
+both running versions before `npm ci`. The site can remove its mise files and
+`engines`. A caller of `ci-runtime-profile` removes that step with its mise files.
+
+For profile-governed runtimes, the versioned profile catalog owns
 approved compatible tuples, assignments, integrity requirements and exact
-expiring exceptions. Each consumer commits `mise.toml` and `mise.lock`; a
+expiring exceptions. Each profile consumer commits `mise.toml` and `mise.lock`; a
 required released gate validates their exact assigned projection before locked
 installation. Unenrolled repositories retain their existing exact-lock authority.
 Workflow YAML does not duplicate runtime versions.
 
-The supplied runtime-profile gate is read-only: direct Renovate mise updates,
-Node-engine updates and generic lock maintenance are disabled. Automatic
+The supplied runtime-profile gate is read-only. The Renovate preset disables
+the `mise` and `nodenv` managers, Node-engine updates and generic lock maintenance. Automatic
 projection updates require a qualified constrained resolver, writer, consumer
 canary and rollout gate. A published catalog alone does not establish enforced
 organization-wide runtime authority.
@@ -1732,7 +1743,7 @@ ordinary updater. With either name, the default target is GitHub's observed
 default branch. An explicit `baseBranchPatterns` must name only that branch.
 An existing `.github/update-policy.json` can be omitted when it only repeats
 the owner and default branch. If present, its owner and base must agree.
-Consumers assigned a runtime profile retain that file, its `runtime_profile`
+Consumers using the mise projection gate retain that file, its `runtime_profile`
 declaration and the runtime-profile check of the assignment and locked projection.
 
 Required CI checks the consumer's root config and security-only Dependabot
@@ -1745,8 +1756,8 @@ Native managers own ordinary package manifests and locks, external
 Actions, and active non-runtime image references. The preset excludes
 `ForgingAlpha/.github` Actions so their internal `@main` references remain owned
 by protected, human-reviewed merges instead of being pinned to one release commit or
-proposed for a new major. The central runtime-profile
-catalog owns governed runtime version declarations; constrained projection
+proposed for a new major. For profile-governed runtimes the central runtime-profile
+catalog owns version declarations. Constrained projection
 automation owns the derived consumer mise declaration and lock. Narrow
 annotated custom managers own irreducible version literals. Exact ranges and
 digests remain pinned. Renovate vulnerability remediation is disabled.
@@ -2222,8 +2233,8 @@ operation. The staged-route shortcut still refuses before the security carveout.
 
 Runtime projection and version-output checks do not establish binary or backend
 provenance. The runtime owner must supply that evidence before actual activation.
-The pinned mise action exports `MISE_TRUSTED_CONFIG_PATHS` as the job workspace root;
-its `working_directory` controls execution in `baseline-source`. Consumer installation
+For Rust and mixed profiles, the pinned mise action exports the job workspace root
+in `MISE_TRUSTED_CONFIG_PATHS` and executes in `baseline-source`. Consumer installation
 runs separately through the owned sanitized command. A real locked Astro sequence
 through install and fresh static admission remains an activation prerequisite; the
 command-stub tests do not prove that installation leaves a clean consumer checkout.
@@ -2254,7 +2265,7 @@ jobs protect plan authority, not helper files after a consumer lifecycle script 
 | `ci-merge-flow` | Repository-bound task and release admission for development, direct, staged and main-only routes |
 | `ci-elixir` | Locked runtime, strict static analysis, and repo-owned tests |
 | `ci-rust` | Format, Clippy, dead code, tests, and audit |
-| `ci-astro` | Format, lint, Astro type checking, and build |
+| `ci-astro` | Exact Node and npm from site declarations, format, lint, Astro type checking, and build |
 | `ci-site-browser` | Site-owned journeys and accessibility checks against the completed website build |
 | `ci-typescript` | Format, lint, type checking, and tests |
 | `ci-shell` | ShellCheck at style severity and Bash syntax |

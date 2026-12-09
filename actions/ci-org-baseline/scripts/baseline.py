@@ -766,9 +766,11 @@ def classify(root, inventory, entry):
         leaf = PurePosixPath(name).name
         if PurePosixPath(name).parent.name == ".cargo" and leaf in ("config", "config.toml"):
             refuse_compiler_selectors(tomllib.loads(tracked_bytes(root, inventory, name).decode()), cargo=True)
+        if name == ".node-version" and entry["profile"] == "astro":
+            continue
         require(leaf not in ("rust-toolchain", "rust-toolchain.toml", ".tool-versions", ".node-version", ".nvmrc") and
                 (not ((leaf.startswith(("mise.", ".mise.")) and leaf.endswith(".toml")) or leaf == "mise.lock" or "/mise/" in name or name.startswith(".mise/")) or name in ("mise.toml", "mise.lock")), "unsupported runtime override")
-    return sorted(manifests)
+    return parsed
 
 
 def producer_check(root, inventory, entry, branch):
@@ -833,7 +835,14 @@ def declared_route(root, entry, base, head):
     return "staged" if any(declarations[i]["kind"] == "staged" for i in matches) else "direct"
 
 
-def application_integrity(root, inventory, entry, runtime_data=None):
+def application_integrity(root, inventory, entry, manifests, runtime_data=None):
+    if entry["profile"] == "astro":
+        native = load_checking_module("astro_runtime", "actions/ci-astro/scripts/read_runtime.py")
+        node = native.node_version(tracked_bytes(root, inventory, ".node-version"))
+        npm_versions = {native.npm_version(manifests[root_file(c, "package.json")]) for c in entry["components"]}
+        require(len(npm_versions) == 1, "Astro packages must agree on the site's exact npm version")
+        return {"tools": {"node": node, "npm": npm_versions.pop()}}
+
     runtime = load_checking_module("org_runtime", "actions/ci-runtime-profile/scripts/validate_runtime_profile.py")
     data = runtime_data if runtime_data is not None else decode((SOURCE / "runtime-profiles/catalog.json").read_bytes())
     runtime.validate_catalog(data)
@@ -863,12 +872,12 @@ def app_plan(root, event, entry, source_sha, runtime_data=None):
         route = assigned
     else:
         require(assigned == route, "product declaration conflicts with assigned release route")
-    runtime = application_integrity(root, inventory, entry, runtime_data)
+    runtime = application_integrity(root, inventory, entry, manifests, runtime_data)
     return {"schema_version": 2, "consumer": entry["repository"], "repository_id": entry["repository_id"], "pr": event["number"],
             "branch": branch, "base": base, "head": head, "tree": git(root, "rev-parse", "HEAD^{tree}").decode().strip(),
             "source_sha": source_sha, "enrollment_sha256": hashlib.sha256(json.dumps(entry, sort_keys=True, separators=(",", ":")).encode()).hexdigest(),
             "profile": entry["profile"], "producer": entry["producer"], "route": route, "runtime": runtime,
-            "components": entry["components"], "manifests": manifests,
+            "components": entry["components"], "manifests": sorted(manifests),
             "review_policy": entry["review_policy"],
             "checking_fingerprints": {name: hashlib.sha256((SOURCE / name).read_bytes()).hexdigest() for name in
                                       ("actions/ci-org-baseline/enrollment.json", "runtime-profiles/catalog.json",
@@ -934,17 +943,24 @@ def source_script(path, *args):
     return [sys.executable, "-I", "-B", str(SOURCE / path), *map(str, args)]
 
 
+def tool_step(action, name):
+    value = yaml_data((SOURCE / "actions" / action / "action.yml").read_bytes())
+    rows = [s for s in value["runs"]["steps"] if s.get("name") == name]
+    require(len(rows) == 1, "missing/duplicate trusted tool step")
+    return rows[0]
+
+
+def mise_version():
+    version = tool_step("ci-elixir", "Install exact locked runtime")["with"]["version"]
+    require(re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version), "invalid owned mise version")
+    return version
+
+
 def literal_values():
-    def step(action, name):
-        value = yaml_data((SOURCE / "actions" / action / "action.yml").read_bytes())
-        rows = [s for s in value["runs"]["steps"] if s.get("name") == name]
-        require(len(rows) == 1, "missing/duplicate trusted tool step")
-        return rows[0]
-    lint = step("ci-github-actions", "Install actionlint")["env"]
-    mise = step("ci-astro", "Install exact locked runtime")["with"]["version"]
-    audit = step("ci-rust", "Install cargo-audit")["env"]["CARGO_AUDIT_VERSION"]
-    result = {"actionlint_version": lint["ACTIONLINT_VERSION"], "actionlint_sha256": lint["ACTIONLINT_SHA256"], "mise_version": mise, "audit_version": audit}
-    require(all(re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", result[k]) for k in ("actionlint_version", "mise_version", "audit_version")) and
+    lint = tool_step("ci-github-actions", "Install actionlint")["env"]
+    audit = tool_step("ci-rust", "Install cargo-audit")["env"]["CARGO_AUDIT_VERSION"]
+    result = {"actionlint_version": lint["ACTIONLINT_VERSION"], "actionlint_sha256": lint["ACTIONLINT_SHA256"], "audit_version": audit}
+    require(all(re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", result[k]) for k in ("actionlint_version", "audit_version")) and
             DIGEST.fullmatch(result["actionlint_sha256"]), "invalid owned tool literal")
     return result
 
@@ -1008,6 +1024,12 @@ def application_common(root, event, entry, api, plan):
 
 
 def verify_runtime(root, plan):
+    if plan["profile"] == "astro":
+        for tool, prefix in (("node", "v"), ("npm", "")):
+            expected = prefix + plan["runtime"]["tools"][tool]
+            actual = checked([tool, "--version"], root, capture=True, capture_limit=4096).decode().rstrip("\r\n")
+            require(actual == expected, f"selected runtime differs: expected {tool} {expected}, found {actual}")
+        return
     for tool, version in plan["runtime"]["tools"].items():
         if tool not in ("node", "rust"):
             continue
@@ -1056,12 +1078,13 @@ def execute_products(root, plan, phase):
                 covered.update(actual)
         require(covered == {n for n in plan["manifests"] if n.endswith("Cargo.toml")}, "undeclared/uncovered Cargo manifest")
     values = literal_values()
+    runtime_command = [] if plan["profile"] == "astro" else ["mise", "exec", "--"]
     for index, c in enumerate(plan["components"]):
         cwd = root / c["root"]
         helper = SOURCE / ("actions/ci-" + c["kind"] + "/scripts/check_" + c["kind"] + ".sh")
         env = clean_env() | {"CARGO_AUDIT_VERSION": values["audit_version"]}
         def run_step(step, *args):
-            checked(["mise", "exec", "--", "bash", str(helper), "central", step, *args], cwd, env, timeout=1200)
+            checked([*runtime_command, "bash", str(helper), "central", step, *args], cwd, env, timeout=1200)
         website_result = {}
         if phase == "static":
             if c["kind"] == "rust":
@@ -1075,7 +1098,7 @@ def execute_products(root, plan, phase):
                     mode = "release" if plan["branch"] == "main" else "pr"
                     browser = SOURCE / "actions/ci-site-browser"
                     for script in ("install.cjs", "run.cjs"):
-                        checked(["mise", "exec", "--", "node", str(browser / script), mode], cwd, env, timeout=1200)
+                        checked([*runtime_command, "node", str(browser / script), mode], cwd, env, timeout=1200)
                     website_result = {"website_browser": mode}
                 for script in c["static_scripts"]:
                     run_step("script", script)
@@ -1290,9 +1313,11 @@ def staged_main(args, root, event, entries, source_sha):
             application_common(root, event, entry, api, plan)
         current_checks(api, event, entry)
         require(make_plan(root, event, entry, source_sha) == plan, "admission inputs changed")
-        emit_outputs({"plan": plan, "profile": entry["profile"], "producer": plan["producer"],
-                      "result_name": "Organization Profile Qualification" if plan["producer"] == "qualification" else "CI",
-                      "mise_version": literal_values()["mise_version"]})
+        outputs = {"plan": plan, "profile": entry["profile"], "producer": plan["producer"],
+                   "result_name": "Organization Profile Qualification" if plan["producer"] == "qualification" else "CI"}
+        if entry["profile"] in ("rust", "mixed"):
+            outputs["mise_version"] = mise_version()
+        emit_outputs(outputs)
     elif args.stage == "finalize":
         aggregate(plan, decode(os.environ.get("BASELINE_NEEDS", "").encode()))
         current_checks(api, event, entry)
@@ -1309,7 +1334,10 @@ def staged_main(args, root, event, entries, source_sha):
         require(plan == expected, "job plan differs from rederived trusted source")
         require(entry["profile"] != "documentation-bootstrap", "product job cannot run bootstrap")
         if args.stage == "install":
-            checked(["mise", "install", "--locked"], root, clean_env(), timeout=1200)
+            if entry["profile"] == "astro":
+                checked(["npm", "install", "--global", "npm@" + plan["runtime"]["tools"]["npm"]], root, clean_env(), timeout=1200)
+            else:
+                checked(["mise", "install", "--locked"], root, clean_env(), timeout=1200)
         if args.stage in ("static", "tests"):
             emit_outputs({"receipt": execute_products(root, plan, args.stage)})
 
