@@ -2059,8 +2059,8 @@ The operator owns destructive pushes, organization rules, credential/App setup,
 exact-revision approval, the personal merges reserved by REQ-024, consumer
 enrollment and settings transitions. Source recovery uses the protected human PR path.
 Updater, security and release automation retains its separately defined non-merge effects.
-Its only merge authority is the Mend Renovate App's REQ-024 exception for eligible
-dependency PRs into `dev`. Direct pushes to protected branches are prohibited for all
+Its only merge authority is the two REQ-024 procedures into `dev`: Mend Renovate's own
+eligible dependency PRs and the agent App's merge of eligible Dependabot security PRs. Direct pushes to protected branches are prohibited for all
 identities. No SSH or personal credentials are available to agents.
 
 ### Application development containers
