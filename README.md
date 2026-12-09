@@ -1039,6 +1039,15 @@ a PR that Leo reviews and merges.
 | Commercial application designated for paid production | Task to `dev`, fixed reviewed release candidate to protected `staging`, then same-repository protected `staging` to protected `main`. |
 | Main-only shared tooling | Nonpersistent task to protected `main`. |
 
+On direct and staged routes, the forgingalpha-agent GitHub App SHALL author emergency
+PRs to `main` from a same-repository `hotfix/<slug>` or `revert/<slug>` branch.
+Leo SHALL review and merge the PR under the usual production gates. The App SHALL
+then open a PR to `dev` from a temporary `backmerge/<slug>` cut from the resulting
+`main`. Merge it before the next promotion from `dev` toward `main`.
+
+A security fix merged into `dev` SHALL reach `main` within 7 calendar days of that merge.
+Use the hotfix route if the fix cannot wait for the next promotion.
+
 Before the first paid production release, qualify the commercial application's
 actual staging environment and release route. The accountable release owner
 retains the release claim, reviews whole-batch consolidation on frozen dev,
@@ -1262,13 +1271,20 @@ or change a hosted branch or environment.
 Ordinary task branches can target dev on a development, direct or staged route.
 The main-only shared repositories accept a task PR against main. A direct site
 release binds the current same-repository dev commit and the current protected
-main base. A staged application refuses a dev-to-main shortcut even if staging
+main base. Only `turnkey-platform` and `layaslearninglab-platform` use staging
+once sales start. A staged application refuses an ordinary dev-to-main shortcut even if staging
 is missing. Its release owner freezes the integrated dev revision, checks the
 whole batch and binds the nonpersistent promotion task, active release and
 staging base. After staging integration, verify the staged candidate in its
 isolated environment, retain customer-workflow evidence, and reconcile changes
 back to dev before the next batch. The operator qualifies affected release,
 security, push-event and protection consumers before activation.
+
+For a production incident, roll back the Cloudflare Workers deployment first.
+Every push to `main` redeploys, so merge the emergency PR before anything else lands
+there. CI checks the open PR's repository identities, refs and commits and the
+protected `main` tip. The App authors both PRs so Leo can approve them. The
+temporary back-merge branch lets the App update it against `dev` during review.
 
 For a staged release the owner records the dev merge hold before taking the
 batch snapshot. Every merge route honors the hold through verified staging integration

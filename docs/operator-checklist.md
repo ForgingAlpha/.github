@@ -73,6 +73,21 @@ The Mend App uses the PR merge API on its own eligible dependency PRs into `dev`
 Every change to `main` requires a PR that Leo reviews and merges.
 Use the dependency enrollment steps below for these sites.
 
+Use these steps for a production emergency on a direct or staged route.
+
+1. Roll back the Cloudflare Workers deployment first. Every push to `main` redeploys,
+   so merge the revert or hotfix before anything else lands on `main`.
+2. Have the forgingalpha-agent GitHub App open the PR to `main` from a same-repository
+   `hotfix/<slug>` or `revert/<slug>`. Leo reviews and merges it with team approval,
+   strict current-base `CI`, CodeQL, Copilot review, resolved threads and a merge commit.
+   GitHub prevents authors from approving their own PRs.
+3. Have the App cut `backmerge/<slug>` from the resulting `main` and open a PR to `dev`.
+   GitHub's Update branch is unavailable for a protected head. Land the back-merge
+   before the next promotion from `dev` toward `main`.
+
+Promote a security fix to `main` within 7 calendar days of its merge into `dev` (proposed default, Leo may change).
+The alert can close at the `dev` merge. Use the hotfix route if the next promotion is too late.
+
 The target repository’s owner selects its ordinary paths and security-source policy.
 A human personally reviews and merges that enrollment into the protected target branch.
 The two shared workflows read `.github/native-auto-merge.json` from the verified Git
@@ -308,6 +323,8 @@ These additional steps apply only when the classified source merges into dev.
   Verify Mend can read Dependabot alerts and opens a security PR without a release age.
 - Before Leo adds a site to the lists, confirm `allow_auto_merge` is off in its repository
   settings (`gh api repos/ForgingAlpha/<site> --jq .allow_auto_merge` returns `false`).
+- Confirm the merge-flow check admits same-repository `hotfix/<slug>` and `revert/<slug>`
+  PRs to `main` and a `backmerge/<slug>` PR to `dev`.
 - Leo makes the ruleset changes. Grant the bypass per repository, never organization-wide.
   Until Leo approves more, the explicit list may contain at most the four sites above.
   `ENROLLED_SITES` in `verify_team_review.py` already contains all four approved sites.

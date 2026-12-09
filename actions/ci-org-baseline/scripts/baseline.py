@@ -444,8 +444,9 @@ def prove_pr(api, event, entry):
         # metadata or product command can select the release path.
         route = merge_flow().assigned_route(entry["repository_id"])
         op = merge_flow().operation(route, pr["base"]["ref"], head_ref, same_repository=True)
-        if op in {"promotion", "snapshot"}:
+        if op in {"promotion", "snapshot", "hotfix"}:
             merge_flow().verify_tip(branch, pr["base"]["ref"], pr["base"]["sha"])
+        if op in {"promotion", "snapshot"}:
             source_ref = "dev" if op == "snapshot" else head_ref
             source_tip = api.get(f'/repos/{entry["repository"]}/branches/{source_ref}')
             merge_flow().verify_tip(source_tip, source_ref, pr["head"]["sha"])

@@ -341,6 +341,17 @@ class RequestTests(unittest.TestCase):
                     api.rows[FILES] = [[row]]
                 self.assert_refused(api)
 
+    def test_hotfix_to_main_is_ineligible_even_with_a_security_attestation(self):
+        api = GitHub()
+        api.repo["default_branch"] = api.pull["base"]["ref"] = api.policy["branch"] = "main"
+        for classified in (False, True):
+            if classified:
+                api.classify()
+            for head in ("hotfix/x", "revert/x"):
+                api.pull["head"]["ref"] = head
+                with self.subTest(head=head, classified=classified), self.assertRaisesRegex(ValueError, "ordinary task"):
+                    armer.verify_eligible(api, REPO, api.pull, api.policy)
+
     def test_reserved_paths_are_case_insensitive_but_enrollment_is_exact(self):
         from enrollment import matches_ordinary_path
         policy = {"ordinary_paths": ["src/**", "AcTions/**", "SyStEm/**", "Workflow-Templates/**"]}

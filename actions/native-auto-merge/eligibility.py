@@ -28,7 +28,13 @@ def classify_change(api, repository, pull, policy):
     require(not head["ref"].startswith(("security/dependabot-", "security-projection/")), "security projections require personal human merge")
     actor = pull["user"]
     require(positive(actor["id"]), "unknown PR author")
-    if actor["id"] == 49699333:
+    dependabot = actor["id"] == 49699333
+    # Even an attested source cannot request native auto-merge on a production hotfix route.
+    if not dependabot or (base["ref"] == "main" and routes.HOTFIX_REF.fullmatch(head["ref"])):
+        route = routes.assigned_route(policy["repository_id"])
+        require(routes.operation(route, base["ref"], head["ref"], True) == "task",
+                "only ordinary task routes may request native auto-merge")
+    if dependabot:
         require(policy["security_sources"] and actor["type"] == "Bot" and actor["login"] == "dependabot[bot]",
                 "Dependabot source route is not qualified")
         require(api.get(f"repos/{repository}", fresh=True)["default_branch"] == base["ref"],
@@ -50,8 +56,6 @@ def classify_change(api, repository, pull, policy):
     require(actor["type"] == "User" or (actor["type"] == "Bot" and actor["login"] in
             ("renovate[bot]", "forgingalpha-agent-credential[bot]")),
             "unqualified proposal author or security projection actor")
-    require(routes.operation(routes.assigned_route(policy["repository_id"]), base["ref"], head["ref"], True) == "task",
-            "only ordinary task routes may request native auto-merge")
     files = security.pull_files(api, repository, pull["number"], fresh=True)
     require(0 < len(files) == pull["changed_files"] < security.PULL_FILES_API_LIMIT
             and len({item["filename"] for item in files}) == len(files), "incomplete or ambiguous pull request files")

@@ -122,6 +122,39 @@ print(json.dumps(result))
         self.expect(False, source="contributor/site", source_id=CONSUMER_ID)
         self.expect(False, source=SITE, source_id="22")
 
+    def test_hotfix_binds_only_the_open_pr_and_protected_main(self):
+        pr = f"repos/{SITE}/pulls/7"
+        main = f"repos/{SITE}/branches/main"
+        for route in ("direct", "staged"):
+            for head in ("hotfix/x", "revert/x", "hotfix/INC-42/v1.2_fix"):
+                with self.subTest(route=route, head=head):
+                    self.assertEqual(GUARD.operation(route, "main", head, True), "hotfix")
+                    self.assertEqual(self.expect(True, route=route, head=head), [])
+                    self.assertEqual((self.root / "queries").read_text().splitlines(), [pr, main])
+            for change in (lambda rows: rows[pr]["head"].update(sha=BASE),
+                           lambda rows: rows[pr].update(state="closed"),
+                           lambda rows: rows[main]["commit"].update(sha=HEAD),
+                           lambda rows: rows[main].update(protected=False)):
+                with self.subTest(route=route, change=change):
+                    self.expect(False, route=route, head="hotfix/x", mutate=change)
+            self.expect(False, route=route, head="hotfix/x", source="fork/site", source_id="45", verifier=0)
+
+    def test_hotfix_names_and_development_targets(self):
+        for route in ("direct", "staged"):
+            with self.assertRaisesRegex(ValueError, "assigned release route"):
+                GUARD.operation(route, "main", "main", True)
+            for head in ("feature/x", "hotfix", "hotfix/", "revert//x", "hotfix/x/", "Hotfix/x", "revert/x+y"):
+                with self.subTest(route=route, head=head):
+                    self.assertEqual(GUARD.operation(route, "main", head, True), "verify-projection")
+        for route in ("direct", "staged", "development"):
+            for head in ("hotfix/x", "backmerge/x"):
+                self.assertEqual(GUARD.operation(route, "dev", head, True), "task")
+            with self.assertRaisesRegex(ValueError, "nonpersistent"):
+                GUARD.operation(route, "dev", "main", True)
+        with self.assertRaisesRegex(ValueError, "production route has not been activated"):
+            GUARD.operation("development", "main", "hotfix/x", True)
+        self.assertEqual(GUARD.operation("main-only", "main", "hotfix/x", True), "task")
+
     def test_security_projection_uses_exact_existing_verifier(self):
         expected = ["verify-ci-admission", "--repository", SITE, "--pull-request", "7", "--target-branch", "main"]
         for route in ("direct", "staged"):
