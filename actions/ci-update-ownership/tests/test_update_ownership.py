@@ -135,6 +135,7 @@ class UpdateOwnershipTest(unittest.TestCase):
         dev = update_ownership.load_json(ROOT / "renovate-dev.json")
         update_ownership.validate_dev_preset(dev)
         rules = dev["packageRules"]
+        self.assertEqual(rules[2]["matchUpdateTypes"], ["minor", "patch"])
         for changes in ({"automerge": True}, {"platformAutomerge": True}, {"osvVulnerabilityAlerts": True},
                         {"extends": [update_ownership.WEEKLY_PRESET]}, {"baseBranchPatterns": ["main", "dev"]},
                         {"vulnerabilityAlerts": {"enabled": 1}}, {"description": None}, {"extra": True},
@@ -151,6 +152,9 @@ class UpdateOwnershipTest(unittest.TestCase):
                                (2, {"matchDepTypes": ["action"]}), (2, {"matchDepTypes": ["workflow"]}),
                                (2, {"matchDepTypes": ["action", "workflow", "docker"]}),
                                (2, {"matchUpdateTypes": rules[2]["matchUpdateTypes"] + ["major"]}),
+                               (2, {"matchUpdateTypes": ["minor", "patch", "pin"]}),
+                               (2, {"matchUpdateTypes": ["minor", "patch", "digest"]}),
+                               (2, {"matchUpdateTypes": ["minor", "patch", "pinDigest"]}),
                                (2, {"minimumReleaseAge": "1 day"}), (3, {"matchUpdateTypes": ["minor"]}),
                                (3, {"automerge": True}), (3, {"groupName": "weekly dependencies"}),
                                (4, {"matchManagers": ["github-actions", "dockerfile"]}),

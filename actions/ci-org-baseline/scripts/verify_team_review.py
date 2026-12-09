@@ -15,8 +15,8 @@ HUMAN_REVIEW_RULE = 25795345
 DEV_REVIEW = "dev-human-review"
 RENOVATE_APP_ID = 2740
 DEPENDABOT_APP_ID = 29110
-# At cutover Leo fills this tuple with the inherited (actor_type, actor_id, bypass_mode)
-# entries copied from ruleset 25795380 and records them in docs/operator-checklist.md.
+# Leo records any dev-human-review non-App bypasses inherited from 25795345 at cutover.
+# If visible to the verifier, add the recorded (actor_type, actor_id, bypass_mode) tuples here in a follow-up commit.
 INHERITED_BYPASS_ACTORS = ()
 BRANCHES = {"dev", "staging", "main"}
 

@@ -390,8 +390,8 @@ Renovate SHALL evaluate normal updates daily and use these minimum release ages.
 | Routine update | Minimum release age | Proposal |
 | --- | --- | --- |
 | Patch | 3 days | Weekly batch |
-| Minor | 7 days | Weekly batch |
-| Refresh of an existing digest | No semantic release cooldown | Weekly batch. Exact-tag Rust compiler image refreshes under REQ-018 get a separate PR, eligible any day with no minimum release age. |
+| Minor | 7 days (3 for GitHub Actions on `renovate-dev`) | Weekly batch |
+| Refresh of an existing digest | None | Weekly batch, except a separate PR per GitHub Actions refresh on `renovate-dev`. Exact-tag Rust compiler image refreshes under REQ-018 get a separate PR, eligible any day with no minimum release age. |
 | Major | 30 days | Separate PR per upgrade, eligible any day |
 
 Renovate SHALL group eligible weekly updates on one branch per repository and
@@ -413,9 +413,13 @@ REQ-027, including its prior route during migration. Runtime and tool proposals
 retain their required locks and integrity checks. Each proposal follows REQ-024.
 The central and weekly presets disable both `automerge` and `platformAutomerge`.
 Only `renovate-dev` enables `automerge`, for eligible PRs into `dev` including
-on the stable `weekly-dependencies` branch, except for the exact-tag Rust image
-refreshes above. The dev preset excludes GitHub Actions
-digest refreshes from this batch. Major updates remain independent
+separate majors. GitHub Actions minor and patch updates automerge after 3 days,
+and majors after 30 days. Version pins remain eligible for automerge. Each GitHub
+Actions digest pin or refresh opens in a separate PR without a release-age wait
+and requires human review. Container images used in workflows follow the release
+ages and batching in the table above, plus the REQ-018 Rust exception, not the
+3-day Action rule. Each package replacement also requires a separate
+human-reviewed PR. Renovate calls the PR merge API for a merge commit.
 All three presets keep `platformAutomerge` disabled. Shared
 automation becomes active on protected `main` after its complete gates pass.
 
@@ -872,9 +876,12 @@ protected `dev` base. Every required check on the current revision and base, inc
   January 27, 2026. [GitHub changelog](https://github.blog/changelog/2026-01-27-changes-to-github-dependabot-pull-request-comment-commands/)
 
 Leo SHALL create two active organization branch rulesets once for all repositories
-(`~ALL`), targeting only `refs/heads/dev`. In the GitHub UI, copy the rules
-from `25795345` to `dev-human-review` and from `25795380` to `dev-update-authority`.
-Copy inherited non-App bypass actors from `25795380` and record their exact types, IDs and modes.
+(`~ALL`), targeting only `refs/heads/dev`. In the GitHub UI, copy the rules and any
+non-App bypass actors for `dev-human-review` from `25795345` alone. Copy the rules
+and any non-App bypass actors for `dev-update-authority` from `25795380` alone.
+Record each inherited actor's type, ID and mode under its destination ruleset.
+The verifier's `INHERITED_BYPASS_ACTORS` ships empty. If the `dev-human-review`
+bypass list is visible to the verifier, add any tuples inherited from `25795345` in a follow-up commit.
 The agent token cannot read the originals' actors. On each ruleset, the only Integration
 bypasses SHALL be Mend Renovate (`2740`) and Dependabot (`29110`, slug `dependabot`,
 owner `github`), both **For pull requests only**. Leo SHALL verify overlap on a repository with `dev`,
@@ -1841,7 +1848,7 @@ the owner and default branch. If present, its owner and base must agree.
 Consumers assigned a runtime profile retain that file, its `runtime_profile`
 declaration and the runtime-profile check of the assignment and locked projection.
 
-Any active repository with a protected `dev` branch may select the dev preset through its reviewed root `renovate.json`. [Dev preset](renovate-dev.json)
+Any active repository whose protected default branch is `dev` may select the dev preset through its reviewed root `renovate.json`. [Dev preset](renovate-dev.json)
 
 ```json
 { "extends": ["local>ForgingAlpha/.github:renovate-dev"] }
@@ -1856,7 +1863,9 @@ hold the promotion to `main`.
 
 Required CI checks the consumer's root config with `ci-update-ownership` and
 `ci-dependabot-coverage`. Only `renovate-dev` covers dependencies without a
-Dependabot config. It requires that file to be absent. Both `renovate-config`
+Dependabot config. With this preset, CI requires that file to be absent, checks
+tracked dependency surfaces against the preset's ignored directories and requires
+a version or branch comment on each external Action SHA pin. Both `renovate-config`
 and `renovate-weekly` require a zero-limit Dependabot inventory. At cutover the
 operator verifies repository identity, App access, the effective preset,
 manager discovery, target protections and required CI. Reconcile open routine
