@@ -58,9 +58,8 @@
     {
       "description": "Keep GitHub Actions Rust toolchain inputs owned by the central CI enrollment",
       "matchManagers": ["github-actions"],
-      "matchDepTypes": ["uses-with"],
       "matchDatasources": ["rust-version"],
-      "matchUpdateTypes": ["major", "minor", "patch"],
+      "matchUpdateTypes": ["major", "minor", "patch", "pin"],
       "enabled": false
     },
     {

@@ -227,9 +227,8 @@ def validate_central_preset(config: dict[str, Any]) -> None:
         },
         "Rust toolchain input": {
             "matchManagers": ["github-actions"],
-            "matchDepTypes": ["uses-with"],
             "matchDatasources": ["rust-version"],
-            "matchUpdateTypes": ["major", "minor", "patch"],
+            "matchUpdateTypes": ["major", "minor", "patch", "pin"],
             "enabled": False,
         },
         "Rust compiler image": {

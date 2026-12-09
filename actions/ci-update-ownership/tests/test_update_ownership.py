@@ -4,6 +4,7 @@ import copy
 import importlib.util
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -286,7 +287,7 @@ class UpdateOwnershipTest(unittest.TestCase):
     def test_central_preset_requires_scoped_rust_compiler_exclusions(self):
         valid = update_ownership.load_json(PRESET)
         for datasource, altered_scope in (
-            ("rust-version", {"matchDepTypes": ["action"]}),
+            ("rust-version", {"matchDepTypes": ["uses-with"]}),
             ("docker", {"matchPackageNames": ["/rust$/"]}),
         ):
             index = next(i for i, rule in enumerate(valid["packageRules"])
@@ -307,6 +308,23 @@ class UpdateOwnershipTest(unittest.TestCase):
                     changed["packageRules"][index].update(change)
                     with self.assertRaises(update_ownership.OwnershipError):
                         update_ownership.validate_central_preset(changed)
+
+    def test_rust_compiler_image_package_names(self):
+        config = update_ownership.load_json(PRESET)
+        image_rule = next(rule for rule in config["packageRules"] if rule.get("matchDatasources") == ["docker"])
+        pattern = re.compile(image_rule["matchPackageNames"][0][1:-1])
+        for name in (
+            "rust", "library/rust", "docker.io/library/rust",
+            "index.docker.io/library/rust", "index.docker.io/rust",
+        ):
+            with self.subTest(name=name):
+                self.assertRegex(name, pattern)
+        for name in (
+            "postgres", "debian", "rustlang/rust", "ghcr.io/org/rust",
+            "mirror.gcr.io/library/rust", "rust-lang/rust", "rustfmt",
+        ):
+            with self.subTest(name=name):
+                self.assertNotRegex(name, pattern)
 
     def test_central_preset_permits_proposals_with_merging_disabled(self):
         config = update_ownership.load_json(PRESET)
