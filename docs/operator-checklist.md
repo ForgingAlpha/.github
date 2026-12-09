@@ -67,7 +67,7 @@ CODEOWNERS check. Consider disclosure before adding a private repository to this
 
 ### Native auto-merge
 
-Keep GitHub native auto-merge (`allow_auto_merge`) and merge queues disabled in every
+GitHub native auto-merge (`allow_auto_merge`) and merge queues SHALL be disabled in every
 repository. Reconcile any previously armed requests at cutover. The two Apps merge
 eligible dependency PRs into `dev` through the PR merge API. Every change to `main`
 requires a PR that Leo reviews and merges.
@@ -215,12 +215,13 @@ App's direct API merge and the resulting classified patch.
 1. Export rulesets `25795345` and `25795380` with their complete rules, selectors and
    bypass actors. Record their effective protections on one repository with `dev` and
    one without, including existing `main` and `staging` branches.
+   Check `allow_auto_merge` in every repository, including main-only repositories.
+   Turn it off wherever it is enabled.
 2. Create active organization branch rulesets `dev-human-review` from `25795345` and
    `dev-update-authority` from `25795380`. Copy each original's rules and actors.
    Set both to all repositories (`~ALL`, no exclusions) and only `refs/heads/dev`.
    Add Mend Renovate (App ID `2740`) and `forgingalpha-agent-credential` as
    **For pull requests only**. Verify the agent App's numeric ID in GitHub at cutover.
-   Record both new ruleset IDs and the full bypass lists with both App names, IDs and modes.
 3. Before trimming, inspect the effective rules on both sampled repositories. The one
    with `dev` must show both originals and both new rulesets on `dev`, including team
    `20299307` for all files. The repository without `dev` must show neither new ruleset
@@ -228,12 +229,21 @@ App's direct API merge and the resulting classified patch.
    the exports on each branch that exists. Check the original selectors for absent branches.
    Check `18680561` for thread resolution and CI, `29025418` for required CI,
    required workflow and merge commits, and `14931744` for deletion and force-push
-   protection. Verify neither App can bypass any of them.
-4. Remove only `refs/heads/dev` from both originals. Repeat the effective-rule checks.
+   protection. Verify neither App can bypass any of them. Record both new ruleset IDs
+   and the full bypass lists with both App names, IDs and modes.
+
+   After steps 1–3, merge `.github` PR #149. Observe one passing required
+   `verify-team-review` run from the merged verifier on a `dev` PR in the pilot
+   covered by ruleset `28114805`. The new verifier refuses `dev` when only `25795345`
+   is present. Trimming first blocks pilot `dev` PRs because the pre-#149 verifier
+   on `.github/main` requires `25795345`.
+4. After that run passes, remove only `refs/heads/dev` from `25795345` and `25795380`.
+   Repeat the effective-rule checks.
    On `dev`, verify the two new rulesets supply review and update authority. On `main`
    and `staging`, verify the original rules and actors. To roll back, restore both
-   originals from the exports, verify coverage, then retire both new rulesets and
-   verify the restored effective rules.
+   originals from the exports and verify overlap. Retire the new rulesets only once
+   the verifier on `main` and its callers support `25795345` alone on `dev` again.
+   Verify the restored effective rules.
 
 **Per-repository preset and merge checks.**
 
@@ -258,8 +268,11 @@ App's direct API merge and the resulting classified patch.
   Recheck the exact head and current base, every required check green and every review
   thread resolved. Merge by API with a merge commit and record the PR, head, base,
   App and merge SHA. The agent App refuses every other PR and base, including `main`
-  and `staging`. GitHub cannot restrict its bypass by author. The procedure and required
-  checks enforce that limit. Executor to be confirmed by Foundry; this PR defines the rule and the verifier.
+  and `staging`. Only the merge procedure enforces this limit; GitHub rulesets and
+  required checks cannot. Until Foundry's executor is qualified, the agent App merges
+  nothing into `dev`.
+- Audit merged PRs into `dev` by merge actor. For each merge by the agent App,
+  check the PR author. Any author other than `dependabot[bot]` is a violation Leo investigates.
 - Verify `renovate-branch-integrity` permits only Renovate and organization
   admins to create or update `renovate/**`. Resolve a broken bump through a
   separate human-reviewed fix PR into `dev`, then let Renovate rebase. Check a
@@ -307,7 +320,6 @@ For the central and weekly presets, retain the existing enrollment procedure.
   Check that majors and initial pins stay outside the group. Confirm proposal
   limits, runtime and first-party Action exclusions, and disabled Renovate
   `automerge` and `platformAutomerge`.
-  separately under REQ-024.
 - Check the effective `renovate-config`, `renovate-weekly` or `renovate-dev`
   config for the REQ-018 Rust exclusions. Verify that dependencies from the
   `rust-version` datasource get no updates. For the covered image names and managers,

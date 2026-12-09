@@ -41,7 +41,8 @@ class API:
                           "timestamp": DATE + "09Z", "actor": {"id": 51}}
         self.rules = [dict(deepcopy(RULE), ruleset_id=42)]
         self.dev_detail = {"id": 42, "source": "ForgingAlpha", "source_type": "Organization",
-                           "enforcement": "active", "target": "branch", "name": "dev-human-review"}
+                           "enforcement": "active", "target": "branch", "name": "dev-human-review",
+                           "conditions": {"ref_name": {"include": ["refs/heads/dev"], "exclude": []}}}
         self.policy = POLICY.copy()
         self.writes = []
         self.checks = []
