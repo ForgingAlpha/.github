@@ -1279,10 +1279,14 @@ isolated environment, retain customer-workflow evidence, and reconcile changes
 back to dev before the next batch. The operator qualifies affected release,
 security, push-event and protection consumers before activation.
 
-For a production incident on a site where every push to `main` deploys through Cloudflare Workers Builds,
-roll back the deployment first. In a repository enrolled in `emergency-main`, merge the emergency PR
-before anything else lands on `main`. CI checks the open PR's repository identities, refs and commits and the
-protected `main` tip. The App authors both PRs so Leo can approve them. GitHub's
+For ordinary site incidents, follow the site's deployment recovery procedure for its current
+cutover stage. [Brand-site recovery procedure](https://github.com/ForgingAlpha/control-plane/blob/main/system/runbooks/deploy-brand-sites.md#recover-a-bad-deployment)
+
+When an enrolled site uses `emergency-main` and every push to `main` deploys through
+Cloudflare Workers Builds, Leo rolls back the deployment first. In every repository using
+the emergency route, merge the emergency PR before anything else lands on `main`. CI checks
+the open PR's repository identities, refs and commits and the protected `main` tip.
+The App authors both PRs so Leo can approve them. GitHub's
 **Revert** button creates `revert-<n>-<branch>`, which the emergency check does
 not admit. The App uses `revert/<slug>`. To reconcile with `dev`, update the
 temporary back-merge branch. Merging `dev` into `main` would reverse the flow,
