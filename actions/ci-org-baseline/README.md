@@ -679,12 +679,11 @@ wildcard match. GitHub serves active rules through its metadata-read endpoint.
 A passing job records the readable rule and revision. Before relying on it for
 a cutover, the protection operator must verify the designated team's human
 membership, eligibility and Write grant, bypass settings, and effective coverage
-of all paths. When the bypass list is visible on `dev-human-review`, the verifier requires
-exactly Mend Renovate (`2740`) and Dependabot (`29110`) as Integration actors in
-`pull_request` mode, plus the exact tuples in `INHERITED_BYPASS_ACTORS`. This allow-list
-ships empty and covers only non-App actors inherited from `25795345`. Leo checks the full
-actor lists on `dev-human-review` and `dev-update-authority` and records both
-new IDs before trimming the originals. Read-only responses can omit the actor list.
+of all paths. When `dev-human-review` exposes its bypass list, the verifier requires one
+`OrganizationAdmin` with a null ID, Mend Renovate (`Integration` `2740`) and Dependabot
+(`Integration` `29110`), all in `pull_request` mode. A read-only response can omit the
+list. At cutover Leo compares both full organization exports. The update-only twin has the
+same two PR-only Apps and its `OrganizationAdmin` row must be `exempt`.
 [Operator checklist](../../docs/operator-checklist.md#dependency-proposal-enrollment)
 
 The operator must also qualify the exact hosted caller, event,

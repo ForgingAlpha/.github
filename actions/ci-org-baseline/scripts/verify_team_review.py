@@ -15,9 +15,8 @@ HUMAN_REVIEW_RULE = 25795345
 DEV_REVIEW = "dev-human-review"
 RENOVATE_APP_ID = 2740
 DEPENDABOT_APP_ID = 29110
-# Leo records any dev-human-review non-App bypasses inherited from 25795345 at cutover.
-# If visible to the verifier, add the recorded (actor_type, actor_id, bypass_mode) tuples here in a follow-up commit.
-INHERITED_BYPASS_ACTORS = ()
+# dev-human-review copies the admin row from 25795345. The update-only twin uses exempt.
+INHERITED_BYPASS_ACTORS = (("OrganizationAdmin", None, "pull_request"),)
 BRANCHES = {"dev", "staging", "main"}
 
 
@@ -114,7 +113,7 @@ def is_dev_review(rule, detail, team_id):
         repos = conditions["repository_name"]
         baseline.require(isinstance(repos, dict) and repos.get("include") == ["~ALL"]
                          and repos.get("exclude", []) == [], "dev-human-review must include all repositories")
-    # Read-only responses can omit actors. Leo verifies both App identities at cutover.
+    # Read-only responses can omit actors. Leo compares both full organization exports at cutover.
     if "bypass_actors" in detail:
         actors = detail["bypass_actors"]
         baseline.require(isinstance(actors, list), "invalid dev-human-review bypass list")

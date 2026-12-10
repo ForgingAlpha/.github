@@ -76,6 +76,7 @@ class TeamReviewTests(unittest.TestCase):
         self.responses = {self.prefix: repo.copy(), self.prefix + "/pulls/42": self.live_pr,
                           self.prefix + "/branches/dev": self.branch, self.merge_path: self.merge, self.rules_path: [self.rule]}
         self.dev = self.review_ruleset(42, "dev-human-review", [
+            {"actor_type": "OrganizationAdmin", "actor_id": None, "bypass_mode": "pull_request"},
             {"actor_type": "Integration", "actor_id": 2740, "bypass_mode": "pull_request"},
             {"actor_type": "Integration", "actor_id": 29110, "bypass_mode": "pull_request"},
         ])
@@ -268,35 +269,24 @@ class TeamReviewTests(unittest.TestCase):
             with self.subTest(overrides=overrides), patch.dict(self.dev, overrides):
                 self.refused()
 
-    def test_dev_requires_exactly_two_pr_only_app_bypasses_when_visible(self):
-        renovate, dependabot = self.dev["bypass_actors"]
-        other_app = dict(dependabot, actor_id=77)
-        team = dict(dependabot, actor_type="Team", bypass_mode="always")
-        admin = {"actor_type": "OrganizationAdmin", "actor_id": None, "bypass_mode": "exempt"}
-        for actors in (None, [], [renovate], [dependabot], [renovate, renovate], [renovate, other_app],
-                       [renovate, dependabot, other_app], [renovate, dependabot, renovate],
-                       [renovate, dict(dependabot, bypass_mode="always")],
-                       [dict(renovate, bypass_mode="exempt"), dependabot], [renovate, team],
-                       [renovate, dict(dependabot, actor_id=0)], [renovate, dict(dependabot, actor_id=True)],
-                       [renovate, dependabot, {}], [team, dependabot, renovate], [renovate, dependabot, admin]):
-            with self.subTest(actors=actors), patch.dict(self.dev, bypass_actors=actors):
+    def test_dev_requires_exact_admin_and_app_rows_when_visible(self):
+        actors = self.dev["bypass_actors"]
+        with patch.dict(self.dev, bypass_actors=list(reversed(actors))):
+            self.assertEqual(self.run_entry()["ruleset_ids"], [42])
+        for index, actor in enumerate(actors):
+            others = actors[:index] + actors[index + 1:]
+            for replacement in ([], [actor, actor], [dict(actor, bypass_mode="exempt")],
+                                [dict(actor, bypass_mode="always")], [dict(actor, actor_type="Team")],
+                                [dict(actor, actor_id=77)], [dict(actor, actor_id=True)], [{}]):
+                with self.subTest(actor=actor, replacement=replacement), patch.dict(self.dev, bypass_actors=others + replacement):
+                    self.refused()
+        for invalid in (None, [], [*actors, dict(actors[1], actor_id=77)]):
+            with self.subTest(actors=invalid), patch.dict(self.dev, bypass_actors=invalid):
                 self.refused()
+
+    def test_dev_allows_a_read_only_response_that_omits_actors(self):
         del self.dev["bypass_actors"]
         self.assertEqual(self.run_entry()["ruleset_ids"], [42])
-
-    def test_visible_dev_human_review_bypasses_must_match_its_recorded_inherited_actors(self):
-        with patch.object(sys, "path", sys.path.copy()), patch.dict(sys.modules):
-            verify = runpy.run_path(str(self.entry))["is_dev_review"]
-        inherited = ("Team", 721, "always")
-        actor = dict(zip(("actor_type", "actor_id", "bypass_mode"), inherited))
-        with patch.dict(verify.__globals__, INHERITED_BYPASS_ACTORS=(inherited,)):
-            actors = self.dev["bypass_actors"]
-            for extra in ([], [dict(actor, actor_id=722)], [dict(actor, bypass_mode="pull_request")], [actor, actor]):
-                with self.subTest(extra=extra), patch.dict(self.dev, bypass_actors=actors + extra):
-                    with self.assertRaisesRegex(ValueError, "bypass actor"):
-                        verify(self.rule, self.dev, 20299307)
-            with patch.dict(self.dev, bypass_actors=[actor, *actors]):
-                self.assertTrue(verify(self.rule, self.dev, 20299307))
 
     def test_dev_rule_skips_rules_without_the_designated_team(self):
         dev_rule = self.rule
@@ -483,3 +473,31 @@ class TeamReviewTests(unittest.TestCase):
         registry.write_text(json.dumps([{**record, "branches": ["main"]}]))
         with self.assertRaisesRegex(SystemExit, "outside central enrollment"):
             run()
+
+
+class DevRulesetExportTests(unittest.TestCase):
+    def test_compare_full_exports_before_trimming_either_original(self):
+        compare = ROOT / "actions/ci-org-baseline/scripts/compare_dev_ruleset.jq"
+        repos = {"include": ["~ALL"], "exclude": []}
+        originals = {"include": ["refs/heads/main", "refs/heads/dev", "refs/heads/staging"], "exclude": []}
+        dev = {"include": ["refs/heads/dev"], "exclude": []}
+        apps = [{"actor_type": "Integration", "actor_id": app, "bypass_mode": "pull_request"} for app in (2740, 29110)]
+        for name, rule, mode in (("dev-human-review", {"type": "pull_request", "parameters": RULE["parameters"]}, "pull_request"),
+                                 ("dev-update-authority", {"type": "update"}, "exempt")):
+            admin = {"actor_type": "OrganizationAdmin", "actor_id": None, "bypass_mode": mode}
+            original = {"name": "main-" + name, "target": "branch", "enforcement": "active", "rules": [rule],
+                        "conditions": {"repository_name": repos, "ref_name": originals}, "bypass_actors": [admin]}
+            twin = dict(original, name=name, conditions={"repository_name": repos, "ref_name": dev},
+                        bypass_actors=[*apps, admin])
+            cases = [(twin, True), (dict(twin, bypass_actors=apps), False),
+                     (dict(twin, bypass_actors=[*apps, dict(admin, bypass_mode="always")]), False),
+                     (dict(twin, bypass_actors=[*apps, admin, admin]), False),
+                     (dict(twin, bypass_actors=[*apps, admin, dict(apps[0], actor_id=77)]), False),
+                     ({k: v for k, v in twin.items() if k != "bypass_actors"}, False),
+                     (dict(twin, rules=[*twin["rules"], {"type": "deletion"}]), False),
+                     (dict(twin, conditions=original["conditions"]), False)]
+            for candidate, expected in cases:
+                with self.subTest(name=name, candidate=candidate):
+                    result = subprocess.run(["jq", "-es", "-f", str(compare)], capture_output=True, text=True,
+                                            input=json.dumps(original) + "\n" + json.dumps(candidate))
+                    self.assertEqual(result.returncode == 0, expected, result.stderr)

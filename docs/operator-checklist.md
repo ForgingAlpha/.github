@@ -211,52 +211,50 @@ projection observer recognizes a human source merge or a qualified historical na
 
 **One-time organization ruleset cutover (Leo).**
 
-1. Export rulesets `25795345` and `25795380` with their complete rules, selectors and
-   bypass actors. Record their effective protections on one repository with `dev` and
-   one without, including existing `main` and `staging` branches.
-   Check `allow_auto_merge` in every repository, including main-only repositories.
-   Turn it off wherever it is enabled.
-   Leo creates the active organization branch ruleset `renovate-branch-integrity`.
-   Select all repositories (`~ALL`, no exclusions) and include only
-   `refs/heads/renovate/**/*`, with no ref exclusions. Enable **Restrict creations**
-   and **Restrict updates**. Give **Always allow** bypass only to Mend Renovate
-   (Integration `2740`) and organization admins (`OrganizationAdmin`) on this ruleset.
-   Record its ID and verify the effective rules on both single-level and nested Renovate branches.
-2. Create active organization branch rulesets `dev-human-review` from `25795345` and
-   `dev-update-authority` from `25795380`. In the GitHub UI, Leo copies the rules
-   and any non-App bypass actors from each original to its own successor only.
-   Record each inherited `(actor_type, actor_id, bypass_mode)` here under its destination
-   ruleset. The verifier's `INHERITED_BYPASS_ACTORS` allow-list ships empty and applies
-   only to `dev-human-review`. If its bypass list is visible to the verifier, add any
-   tuples inherited from `25795345` to the allow-list in a follow-up commit.
-   Set both to all repositories (`~ALL`, no exclusions) and only `refs/heads/dev`.
-   Add Mend Renovate (App ID `2740`) and Dependabot (App ID `29110`, slug `dependabot`,
-   owner `github`) as the only Apps on each bypass list. For both select **For pull requests only**
-   (REST `actor_type` = `Integration`, `bypass_mode` = `pull_request`). When visible,
-   the full `dev-human-review` bypass list must match these two Apps and
-   `INHERITED_BYPASS_ACTORS` exactly. Any extra, missing or duplicate actor or different mode fails verification.
-3. Before trimming, inspect the effective rules on both sampled repositories. The one
-   with `dev` must show both originals and both new rulesets on `dev`, including team
-   `20299307` for all files. The repository without `dev` must show neither new ruleset
-   on its existing branches. Verify original `main` and `staging` protections against
-   the exports on each branch that exists. Check the original selectors for absent branches.
-   Check `18680561` for thread resolution and CI, `29025418` for required CI,
-   required workflow and merge commits, and `14931744` for deletion and force-push
-   protection. Verify neither App can bypass any of them. Record both new ruleset IDs
-   and the full bypass lists with both App names, IDs and modes.
+1. Turn off `allow_auto_merge` in every repository where it is enabled, including main-only
+   repositories. Reconcile armed native auto-merge requests, read back each setting and keep
+   merge queues disabled. Export originals `25795345` and `25795380` with full actor lists.
+   Save effective rules on one repository with `dev` and one without it, including existing
+   `main` and `staging` branches.
+2. Create the active organization branch ruleset `renovate-branch-integrity` for all
+   repositories (`~ALL`, no exclusions) and only `refs/heads/renovate/**/*`. Restrict
+   creations and updates. Grant **Always allow** only to Mend Renovate (Integration `2740`)
+   and organization admins. Record its ID and verify coverage on single-level and nested branches.
+3. Leo merges the control-plane amendment to ASR-AUTH-006.
+4. Create two active organization branch rulesets targeting all repositories (`~ALL`) and
+   only `refs/heads/dev`, with both exclusion lists empty. Copy the complete pull request
+   rule from `25795345` into `dev-human-review` and the update restriction from `25795380`
+   into `dev-update-authority`. Configure the complete bypass lists as follows.
 
-   After steps 1–3, merge `.github` PR #149. Observe one passing required
-   `verify-team-review` run from the merged verifier on a `dev` PR in the pilot
-   covered by ruleset `28114805`. The new verifier refuses `dev` when only `25795345`
-   is present. Trimming first blocks pilot `dev` PRs because the pre-#149 verifier
-   on `.github/main` requires `25795345`.
-4. After that run passes, remove only `refs/heads/dev` from `25795345` and `25795380`.
-   Repeat the effective-rule checks.
-   On `dev`, verify the two new rulesets supply review and update authority. On `main`
-   and `staging`, verify the original rules and actors. To roll back, restore both
-   originals from the exports and verify overlap. Retire the new rulesets only once
-   the verifier on `main` and its callers support `25795345` alone on `dev` again.
-   Verify the restored effective rules.
+   | Actor type | Actor ID | `dev-human-review` | `dev-update-authority` |
+   | --- | --- | --- | --- |
+   | `OrganizationAdmin` | `null` | `pull_request` | `exempt` |
+   | `Integration` (Mend Renovate) | `2740` | `pull_request` | `pull_request` |
+   | `Integration` (Dependabot) | `29110` | `pull_request` | `pull_request` |
+
+5. Export each twin with admin visibility. From the reviewed #149 checkout, run
+   `jq -es -f actions/ci-org-baseline/scripts/compare_dev_ruleset.jq ORIGINAL.json TWIN.json`
+   on each pair. Both comparisons must return `true`. They check the name, target, enforcement,
+   complete selectors, rules and all three actor tuples. Record both IDs and exports.
+   A read-only API response can omit actors.
+6. Verify overlap on both samples. On the repository with `dev`, verify both originals
+   and both twins apply to `dev`, with team `20299307` required for all files. On the other
+   repository, neither twin may apply to an existing branch. Compare existing `main` and
+   `staging` protections with the exports and check selectors for absent branches.
+   Check thread resolution and CI (`18680561`), strict CI, the required workflow and merge
+   commits where applicable (`29025418`), and deletion and force-push protection (`14931744`).
+   Verify neither App can bypass these controls or scanning.
+7. Leo merges `.github` PR #149. Record one passing required `verify-team-review` run on
+   an `alpha-platform` PR targeting `dev` under ruleset `28114805`, using the merged verifier.
+   Keep the originals on `dev` throughout the pilot. The pre-#149 verifier requires `25795345`
+   and the merged verifier requires the new review twin.
+8. After that run passes, remove only `refs/heads/dev` from `25795345` and `25795380`.
+   Repeat the effective-rule checks. Confirm the twins supply review and update authority on
+   `dev` and the originals retain the saved rules and actors on `main` and `staging`.
+
+To roll back, restore both originals from the exports and verify overlap. Retire the twins
+only once the verifier on `main` and its callers support `25795345` alone on `dev` again.
+Verify the restored effective rules.
 
 **Per-repository preset and merge checks.**
 

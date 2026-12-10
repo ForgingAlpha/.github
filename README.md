@@ -829,38 +829,41 @@ protected `dev` base. Every required check on the current revision and base, inc
   after the 30-day minimum release age. Renovate SHALL use the PR merge API with a merge
   commit. REQ-012 requires human review for GitHub Actions pins, digest refreshes and package replacements.
 - Dependabot security PRs SHALL satisfy REQ-013 and receive designated team approval of
-  the exact head. A human merges the approved PR. Dependabot's bypass applies only when
+  the exact head. Leo personally merges the approved PR. Dependabot's bypass applies only when
   Dependabot is the acting identity. GitHub retired the `@dependabot merge` command on
   January 27, 2026. [GitHub changelog](https://github.blog/changelog/2026-01-27-changes-to-github-dependabot-pull-request-comment-commands/)
 
-Leo SHALL create two active organization branch rulesets once for all repositories
-(`~ALL`), targeting only `refs/heads/dev`. In the GitHub UI, copy the rules and any
-non-App bypass actors for `dev-human-review` from `25795345` alone. Copy the rules
-and any non-App bypass actors for `dev-update-authority` from `25795380` alone.
-Record each inherited actor's type, ID and mode under its destination ruleset.
-The verifier's `INHERITED_BYPASS_ACTORS` ships empty. If the `dev-human-review`
-bypass list is visible to the verifier, add any tuples inherited from `25795345` in a follow-up commit.
-The agent token cannot read the originals' actors. On each ruleset, the only Integration
-bypasses SHALL be Mend Renovate (`2740`) and Dependabot (`29110`, slug `dependabot`,
-owner `github`), both **For pull requests only**. Leo SHALL verify overlap on a repository with `dev`,
-check coverage on one without it, and verify and record both new ruleset IDs and bypass lists,
-including both App IDs and modes. Only then SHALL Leo merge `.github` PR #149.
-Observe one passing required `verify-team-review` run on a pilot `dev` PR using the
-merged verifier before removing only `refs/heads/dev` from `25795345` and `25795380`.
-The new verifier refuses `dev` when only `25795345` is present. Trimming first blocks
-pilot `dev` PRs because the pre-#149 verifier on `main` requires `25795345`.
-The originals retain their `staging` and `main` coverage.
+After Leo merges the control-plane amendment to ASR-AUTH-006, he SHALL create two
+active organization branch rulesets for all repositories (`~ALL`, no exclusions)
+on `refs/heads/dev` only. Copy the complete rules from each named original.
+The following table is the complete bypass list for each twin.
+
+| Bypass actor (type and ID) | `dev-human-review` from `25795345` | `dev-update-authority` from `25795380` |
+| --- | --- | --- |
+| Organization admin (`OrganizationAdmin`, `null`) | `pull_request` | `exempt` |
+| Mend Renovate (`Integration`, `2740`) | `pull_request` | `pull_request` |
+| Dependabot (`Integration`, `29110`) | `pull_request` | `pull_request` |
+
+Organization admins are human reviewers. The PR-only admin row lets Leo review and
+merge a `dev` PR without GitHub requiring a separate team approval. The exemption applies
+only to the update restriction. No agent App receives either bypass.
+Leo SHALL export both twins, compare their selectors, rules and complete actor lists with
+these settings, and record both new ruleset IDs. Verify overlap on a repository with `dev`
+and check coverage on one without it. Leo then merges `.github` PR #149. Observe one passing
+required `verify-team-review` run on an `alpha-platform` PR targeting `dev` using the merged
+verifier before removing only `refs/heads/dev` from `25795345` and `25795380`. During
+overlap the old verifier requires `25795345` and the merged verifier requires the review twin.
+Preserve the original protections on `main` and `staging`.
 
 Neither App may bypass thread resolution, CI, required workflows, scanning or branch safety.
 Keep those protections in separate rulesets, including `18680561`, `29025418` and `14931744`.
 Under `renovate-branch-integrity`, only Mend Renovate and organization admins MAY create or
 update `renovate/**`. Fix a broken update in a separate human-reviewed PR to `dev` and let
 Renovate rebase. Merge queues SHALL remain disabled everywhere.
-At cutover, Leo SHALL check `allow_auto_merge` in every repository and turn it off wherever enabled.
+Before creating any ruleset, Leo SHALL disable `allow_auto_merge` wherever enabled and keep it off in every repository. Renovate uses its own merge API call with `platformAutomerge: false`.
 
-Every protected merge outside the Renovate exception SHALL require exact current-head
-approval from an authorized human. A human SHALL perform each protected merge outside
-the dependency procedures above.
+Every protected merge outside the Renovate exception SHALL require an authorized human
+to approve its exact head. Leo SHALL personally perform each protected merge outside the Renovate exception.
 Every change to `main` requires a PR that Leo reviews and merges.
 An agent or authoring bot SHALL NOT supply the human approval. A new head requires fresh
 approval, including a push that preserves the diff. Record the PR, head, base, checks,
