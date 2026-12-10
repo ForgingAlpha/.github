@@ -1,8 +1,5 @@
 #!/usr/bin/env python3
-"""Require zero-limit Dependabot inventory for renovate-config and renovate-weekly.
-
-Repositories using renovate-dev must omit the Dependabot config.
-"""
+"""Require a root Renovate preset and security-only Dependabot configuration when present."""
 
 from __future__ import annotations
 
@@ -144,13 +141,12 @@ def validate_default_branch(base: str, default_branch: str) -> None:
         )
 
 
-def validate_config_files(repository_root: Path, canonical_path: Path) -> bool:
+def validate_config_files(repository_root: Path, canonical_path: Path) -> None:
     root = repository_root.resolve()
     canonical = (canonical_path.parent.resolve() / canonical_path.name
                  if canonical_path.is_absolute() else root / canonical_path)
     if canonical != root / "renovate.json":
         raise OwnershipError("canonical renovate.json must be one regular file at the repository root")
-    present = regular_file_present(canonical)
     alternates = [relative for relative in ALTERNATE_RENOVATE_CONFIGS if os.path.lexists(root / relative)]
     if alternates:
         raise OwnershipError(
@@ -162,16 +158,15 @@ def validate_config_files(repository_root: Path, canonical_path: Path) -> bool:
         package = load_json(package_json)
         if "renovate" in package:
             raise OwnershipError("deprecated package.json renovate configuration is forbidden")
-    return present
+    if not regular_file_present(canonical):
+        raise OwnershipError("root renovate.json is required to select an approved Renovate preset")
 
 
-def repository_preset(root: Path, path: Path, base: str, *, is_fork: bool) -> str | None:
-    """Return the explicit preset. Without one, Mend applies the inherited weekly policy."""
-    config = load_json(root / path) if validate_config_files(root, path) else None
-    if is_fork and (config is None or config.get("forkProcessing") != "enabled"):
+def repository_preset(root: Path, path: Path, base: str, *, is_fork: bool) -> str:
+    validate_config_files(root, path)
+    config = load_json(root / path)
+    if is_fork and config.get("forkProcessing") != "enabled":
         raise OwnershipError('active forks require "forkProcessing": "enabled" in root renovate.json')
-    if config is None or config == FORK_MARKER:
-        return None
     return validate_renovate(config, base)
 
 
@@ -210,7 +205,8 @@ def validate_security_only_dependabot(config: dict[str, Any]) -> None:
         if identity in identities:
             raise OwnershipError(f"Dependabot repeats update block {ecosystem} {directories}")
         identities.add(identity)
-        if raw_update.get("open-pull-requests-limit") != 0:
+        limit = raw_update.get("open-pull-requests-limit")
+        if type(limit) is not int or limit != 0:
             raise OwnershipError(f"Dependabot {ecosystem} normal version updates must have open-pull-requests-limit: 0")
         if "target-branch" in raw_update:
             raise OwnershipError(
@@ -384,12 +380,10 @@ def dependabot_config(root: Path, path: Path) -> Path | None:
     return present[0] if present else None
 
 
-def validate_updater_selection(preset: str | None, dependabot: Path | None) -> None:
-    if preset == DEV_PRESET and dependabot is not None:
-        raise OwnershipError(f"renovate-dev and {dependabot.name} select two updaters. "
-                             f"Remove {dependabot} and keep Dependabot alerts enabled in repository settings")
-    if preset in (CENTRAL_PRESET, WEEKLY_PRESET) and dependabot is None:
+def require_weekly_inventory(preset: str, dependabot: Path | None) -> Path:
+    if dependabot is None:
         raise OwnershipError(f"{preset} requires a Dependabot configuration with open-pull-requests-limit: 0")
+    return dependabot
 
 
 def validate_policy_file(path: Path, default_branch: str) -> None:
@@ -435,19 +429,19 @@ def main() -> int:
         validate_policy_file(args.repository_root / args.policy, base)
         preset = repository_preset(args.repository_root, args.renovate, base, is_fork=hosted_repository_is_fork())
         dependabot = dependabot_config(args.repository_root, args.repository_root / args.dependabot)
-        validate_updater_selection(preset, dependabot)
-        ownership = "Renovate is the single updater" if preset == DEV_PRESET else "Renovate normal updates; Dependabot security only"
+        if preset != DEV_PRESET:
+            dependabot = require_weekly_inventory(preset, dependabot)
+        ownership = "Renovate owns normal updates"
         if dependabot is not None:
             validate_security_only_dependabot(load_yaml(dependabot))
-        if preset is None:
-            ownership += " (inherited weekly preset)"
+            ownership += ", Dependabot security only"
         print(f"✓ Update ownership validation passed ({ownership}; base {base})")
         return 0
     except OwnershipError as error:
         print("✗ Update ownership validation failed", file=sys.stderr)
         print(f"  WHAT: {error}", file=sys.stderr)
         print("  WHY: dependency update ownership must be unambiguous.", file=sys.stderr)
-        print("  HOW: omit Dependabot inventory for renovate-dev. Keep zero-limit inventory for renovate-config and renovate-weekly.", file=sys.stderr)
+        print("  HOW: select an approved preset in root renovate.json. Keep a security-only Dependabot inventory for weekly presets. It is optional for renovate-dev.", file=sys.stderr)
         return 1
 
 

@@ -187,7 +187,7 @@ class UpdateOwnershipTest(unittest.TestCase):
         with self.assertRaisesRegex(update_ownership.OwnershipError, "default branch"):
             update_ownership.validate_renovate(wrapper, "main")
 
-    def test_preset_selects_required_or_forbidden_dependabot_through_action(self):
+    def test_weekly_requires_security_only_inventory_and_dev_permits_it(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             (root / ".github").mkdir()
@@ -196,7 +196,7 @@ class UpdateOwnershipTest(unittest.TestCase):
                 single = self.run_owned_action(root, "dev")
                 if preset == update_ownership.DEV_PRESET:
                     self.assertEqual(single.returncode, 0, single.stderr)
-                    self.assertIn("single updater", single.stdout)
+                    self.assertIn("Renovate owns normal updates", single.stdout)
                 else:
                     self.assertNotEqual(single.returncode, 0)
                     self.assertIn("requires a Dependabot", single.stderr)
@@ -204,13 +204,10 @@ class UpdateOwnershipTest(unittest.TestCase):
                     inventory = root / (".github/dependabot." + suffix)
                     inventory.write_text(yaml.safe_dump(self.dependabot))
                     present = self.run_owned_action(root, "dev")
-                    if preset == update_ownership.DEV_PRESET:
-                        self.assertNotEqual(present.returncode, 0)
-                        self.assertIn("two updaters", present.stderr)
-                    else:
-                        self.assertEqual(present.returncode, 0, present.stderr)
-                        inventory.write_text("version: 2")
-                        self.assertNotEqual(self.run_owned_action(root, "dev").returncode, 0)
+                    self.assertEqual(present.returncode, 0, present.stderr)
+                    self.assertIn("Dependabot security only", present.stdout)
+                    inventory.write_text("version: 2")
+                    self.assertNotEqual(self.run_owned_action(root, "dev").returncode, 0)
                     inventory.unlink()
             (root / "renovate.json").write_text(json.dumps({"extends": [update_ownership.DEV_PRESET]}))
             policy = root / ".github/update-policy.json"
@@ -253,7 +250,7 @@ class UpdateOwnershipTest(unittest.TestCase):
             with self.assertRaisesRegex(update_ownership.OwnershipError, "ambiguous"):
                 update_ownership.dependabot_config(root, inventory)
 
-    def test_native_and_existing_wrappers_follow_the_hosted_default(self):
+    def test_weekly_wrappers_follow_the_hosted_default(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             (root / ".github").mkdir()
@@ -268,9 +265,9 @@ class UpdateOwnershipTest(unittest.TestCase):
                 (root / "renovate.json").write_text(json.dumps(dict(self.renovate, baseBranchPatterns=["other"])))
                 self.assertNotEqual(self.run_owned_action(root, default_branch=branch).returncode, 0)
             (root / "renovate.json").unlink()
-            inherited = self.run_owned_action(root)
-            self.assertEqual(inherited.returncode, 0, inherited.stderr)
-            self.assertIn("inherited weekly preset", inherited.stdout)
+            missing = self.run_owned_action(root)
+            self.assertNotEqual(missing.returncode, 0)
+            self.assertIn("root renovate.json is required", missing.stderr)
 
     def test_hosted_fork_requires_the_marker_on_the_target_repository(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -279,19 +276,22 @@ class UpdateOwnershipTest(unittest.TestCase):
             event = root / "event.json"
             env = {"GITHUB_EVENT_PATH": str(event)}
             event.write_text(json.dumps({"repository": {"fork": True}}))
-            for config in (None, {"extends": [update_ownership.DEV_PRESET]},
-                           {"extends": [update_ownership.DEV_PRESET], "forkProcessing": "disabled"}):
-                if config is not None:
-                    wrapper.write_text(json.dumps(config))
-                result = self.run_owned_action(root, "dev", env)
-                self.assertNotEqual(result.returncode, 0)
-                self.assertIn("active forks require", result.stderr)
-            for config in ({"forkProcessing": "enabled"},
-                           {"extends": [update_ownership.DEV_PRESET], "forkProcessing": "enabled"}):
+            missing = self.run_owned_action(root, "dev", env)
+            self.assertNotEqual(missing.returncode, 0)
+            self.assertIn("root renovate.json is required", missing.stderr)
+            for config, error in (
+                ({"extends": [update_ownership.DEV_PRESET]}, "active forks require"),
+                ({"extends": [update_ownership.DEV_PRESET], "forkProcessing": "disabled"}, "active forks require"),
+                ({"forkProcessing": "enabled"}, "must extend only one"),
+            ):
                 wrapper.write_text(json.dumps(config))
                 result = self.run_owned_action(root, "dev", env)
-                self.assertEqual(result.returncode, 0, result.stderr)
-            wrapper.unlink()
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(error, result.stderr)
+            wrapper.write_text(json.dumps({"extends": [update_ownership.DEV_PRESET], "forkProcessing": "enabled"}))
+            result = self.run_owned_action(root, "dev", env)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            wrapper.write_text(json.dumps({"extends": [update_ownership.DEV_PRESET]}))
             event.write_text(json.dumps({"repository": {"fork": False}, "pull_request": {"head": {"repo": {"fork": True}}}}))
             self.assertEqual(self.run_owned_action(root, "dev", env).returncode, 0)
             event.write_text(json.dumps({"repository": {}}))
@@ -407,9 +407,10 @@ class UpdateOwnershipTest(unittest.TestCase):
 
     def test_dependabot_normal_update_capacity_or_explicit_target_fails(self):
         config = copy.deepcopy(self.dependabot)
-        config["updates"][0]["open-pull-requests-limit"] = 1
-        with self.assertRaisesRegex(update_ownership.OwnershipError, "must have open-pull-requests-limit: 0"):
-            update_ownership.validate_security_only_dependabot(config)
+        for limit in (1, False, 0.0):
+            config["updates"][0]["open-pull-requests-limit"] = limit
+            with self.subTest(limit=limit), self.assertRaisesRegex(update_ownership.OwnershipError, "open-pull-requests-limit: 0"):
+                update_ownership.validate_security_only_dependabot(config)
         config = copy.deepcopy(self.dependabot)
         config["updates"][0]["target-branch"] = "dev"
         with self.assertRaisesRegex(update_ownership.OwnershipError, "must omit target-branch"):

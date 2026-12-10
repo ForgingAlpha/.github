@@ -653,9 +653,10 @@ A shared preset change SHALL account for every repository that inherits it, incl
 the central presets, repository coverage and absence of overlapping normal-update ownership.
 Repositories using `renovate-config` or `renovate-weekly` SHALL keep a Dependabot
 inventory. CI checks its coverage of every surface and requires zero normal
-PR capacity. A `renovate-dev` repository SHALL omit both
-`.github/dependabot.yml` and `.github/dependabot.yaml`. A repository without a local config inherits
-the weekly policy and requires zero-limit Dependabot coverage for its detected dependency surfaces.
+PR capacity. A `renovate-dev` repository MAY keep a security-only Dependabot configuration.
+Every update block SHALL set `open-pull-requests-limit: 0` and omit `target-branch`.
+Dependency CI SHALL require a root `renovate.json` that extends one approved preset until
+the operator verifies hosted weekly inheritance on a non-fork without a local config.
 CI SHALL reject local configurations that disable Renovate. Active forks SHALL keep `"forkProcessing": "enabled"` in root `renovate.json`.
 Any explicit owner SHALL be `renovate`. Any explicit base SHALL match the selected preset's target,
 `dev` for `renovate-dev` or the observed default branch for the weekly presets. A change of normal-update ownership leaves
@@ -1060,8 +1061,9 @@ this live ruleset after he merges `.github` PR #149 and before using the emergen
 
 The `forgingalpha-agent-credential` GitHub App SHALL open the PR from Leo's branch to `main`.
 Leo SHALL review the exact head and personally merge under the usual production gates.
-Agents SHALL NOT push to `main`. Immediately after the merge, the App SHALL open a catch-up PR to
-`dev` from a temporary `backmerge/<slug>` cut from the resulting `main`. Merge it before the next promotion.
+Agents SHALL NOT push to `main`. Immediately after the merge, the App SHALL cut `backmerge/<slug>`
+from current `dev`, apply only the reviewed emergency fix or revert, and open a catch-up PR to `dev`.
+Merge it before the next promotion.
 
 Only a qualifying Dependabot fix can use the authorized security projection. A Renovate fix
 follows ordinary promotion unless Leo declares a production emergency under this procedure.
@@ -1094,8 +1096,8 @@ nonpersistent heads on those routes still require exact security-projection proo
 Verify admission checks the live same-repository PR and protected base tip, and rejects
 forks and emergency admission to `staging`. Verify only human-approvers can create or update
 the source branch. Check that the App opened the PR from Leo's branch and that Leo reviewed
-and personally merged the exact revision. Verify the App opened the back-merge
-from the resulting `main` tip and it landed in `dev` before the next promotion.
+and personally merged the exact revision. Verify the catch-up branch started at current `dev`,
+its PR diff contains only the reviewed emergency change, and it landed in `dev` before the next promotion.
 
 #### REQ-028 - Consumer Qualification
 
@@ -1296,9 +1298,10 @@ the emergency route, merge the emergency PR before anything else lands on `main`
 the open PR's repository identities, refs and commits and the protected `main` tip.
 Leo pushes the emergency branch and the App opens the PR. GitHub's **Revert** button
 creates `revert-<n>-<branch>`, which the emergency check rejects. For an emergency revert,
-Leo pushes `revert/<slug>`. To reconcile with `dev`, update the
-temporary back-merge branch. Merging `dev` into `main` would reverse the flow,
-and the check rejects `main` as a PR head into `dev`.
+Leo pushes `revert/<slug>`. For the immediate catch-up PR, cut `backmerge/<slug>` from current `dev`
+and apply the emergency merge's change relative to its first parent, for example with
+`git cherry-pick -m 1 <emergency-merge-sha>`. Resolve conflicts on that branch and verify the PR diff
+contains only the reviewed fix or revert.
 
 For a staged release the owner records the dev merge hold before taking the
 batch snapshot. Every merge route honors the hold through verified staging integration
@@ -1808,15 +1811,15 @@ not restore artifacts across incompatible OTP/Elixir combinations.
 
 ### Dependency And Security Flow
 
-Mend applies the organization's weekly preset without an onboarding PR or a local file on non-forks.
-Publish the [inherited configuration template](templates/renovate/org-inherited-config.json) as
+Every active repository needs Renovate. Dependency CI requires a root `renovate.json` that extends one approved preset.
+To prepare hosted weekly inheritance for non-forks, publish the [inherited configuration template](templates/renovate/org-inherited-config.json) as
 `ForgingAlpha/renovate-config/org-inherited-config.json` on that repository's default branch. It extends this repository's
 weekly preset and sets `onboarding: false` and `requireConfig: "optional"`. A default preset discovered during onboarding alone
 does not apply it to a repository without a config. [Renovate presets](https://docs.renovatebot.com/config-presets/#grouporganization-level-presets) · [Mend hosted configuration](https://docs.renovatebot.com/mend-hosted/hosted-apps-config/#inherited-config) · [Renovate configuration modes](https://docs.renovatebot.com/self-hosted-configuration/#requireconfig)
 
 Mend skips forks by default on an **All repositories** installation. Each active fork needs root `renovate.json` on
-its default branch with `{"forkProcessing":"enabled"}`, or the same field alongside its approved preset.
-Existing non-fork weekly wrappers can retain the following form. [Mend fork processing](https://docs.renovatebot.com/mend-hosted/hosted-apps-config/#fork-processing)
+its default branch with `"forkProcessing": "enabled"` alongside its approved preset.
+A non-fork on the weekly policy can use the following wrapper. [Mend fork processing](https://docs.renovatebot.com/mend-hosted/hosted-apps-config/#fork-processing)
 
 ```json
 {
@@ -1845,17 +1848,18 @@ The dev preset owns the base selection, the non-dev guard and the two PR types
 CI rejects `"enabled": false` on every route. To freeze production,
 hold the promotion PR for the adopted release route.
 
-Required CI checks the inherited weekly route or the consumer's root config with `ci-update-ownership` and
-`ci-dependabot-coverage`. Only `renovate-dev` covers dependencies without a
-Dependabot config. With this preset, CI requires that file to be absent and checks
-tracked dependency surfaces against the preset's ignored directories. It uses
+Both `ci-update-ownership` and `ci-dependabot-coverage` check the consumer's root Renovate config.
+With `renovate-dev`, the Dependabot config is optional. Keep it when security updates need private
+registry credentials or other settings. Both checks require zero normal PR capacity and no
+`target-branch` in every supplied update block. CI checks tracked dependency surfaces against
+the dev preset's ignored directories even when a Dependabot config is present. It uses
 Renovate's filename pattern for pip requirements. Local requirement (`-r`) and
 constraint (`-c`) includes must point to files with a discoverable name such as
 `requirements-prod.txt` outside ignored directories. CI also checks nested includes.
 Dockerfiles and Compose files under `vendor/` or `examples/` are unmanaged by
 `renovate-dev`, even when a Compose file elsewhere builds from one of those Dockerfiles.
 Each external Action SHA pin requires a version or branch comment.
-Explicit `renovate-config` and `renovate-weekly` wrappers require a zero-limit Dependabot inventory. The inherited weekly route requires that inventory wherever dependency surfaces are detected. At cutover the
+`renovate-config` and `renovate-weekly` require a zero-limit Dependabot inventory. At cutover the
 operator verifies repository identity, App access, the effective preset,
 manager discovery, target protections and required CI. Reconcile open routine
 proposals so coverage continues.
@@ -2371,7 +2375,7 @@ jobs protect plan authority, not helper files after a consumer lifecycle script 
 | `ci-alphaapps-policy` | Source-truth baseline structure and fail-closed human CODEOWNERS boundaries |
 | `ci-markdown` | Locked validation of tracked Markdown under repository policy on Linux |
 | `ci-github-actions` | Actionlint, immutable refs, permissions, and trigger safety |
-| `ci-dependabot-coverage` | Coverage through `renovate-dev` alone or per-surface Dependabot inventory. Both `renovate-config` and `renovate-weekly` require an inventory. `ci-update-ownership` enforces the zero limit. |
+| `ci-dependabot-coverage` | Checks surfaces against the root preset. Weekly presets require per-surface Dependabot inventory. With `renovate-dev`, CI validates any optional security-only Dependabot config. |
 | `ci-update-ownership` | Reviewed Renovate preset, target branch and absence of overlapping updater authority |
 | `ci-runtime-profile` | Exact consumer mise projection against the central assigned runtime tuple |
 | `ci-dependency-review` | Mandatory PR vulnerability review and central approved-license policy |

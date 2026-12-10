@@ -1,14 +1,14 @@
 # Dependabot Templates
 
-Use these zero-capacity Dependabot inventories only in repositories outside
-the `renovate-dev` route. In a `renovate-dev` repository, omit the Dependabot
-YAML and keep GitHub alerts enabled. Keep Dependabot security updates enabled
+Weekly Renovate presets require a zero-limit Dependabot inventory. On `renovate-dev`,
+the inventory is optional. Retain private registry settings needed for security updates.
+Keep GitHub alerts enabled. Keep Dependabot security updates enabled
 until a hosted run shows Renovate opening a lockfile-only PR for a transitive npm alert.
 
 For a legacy repository, select a template through the
 [operator checklist](../../docs/operator-checklist.md#dependency-proposal-enrollment).
-Each active repository inherits the [organization's weekly preset](../../renovate-config.json).
-An active fork requires `"forkProcessing": "enabled"` in root `renovate.json`.
+Select the [organization's weekly preset](../../renovate-config.json) in root `renovate.json`.
+An active fork also requires `"forkProcessing": "enabled"` in that wrapper.
 The [consumer configuration in this repository](../../renovate.json) uses GitHub's actual default branch.
 Keep `.github/update-policy.json` when it carries a runtime profile assignment.
 Include any missing ecosystem blocks or coverage exceptions in the enrollment

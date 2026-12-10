@@ -90,7 +90,12 @@ class CheckDependabotCoverageTest(unittest.TestCase):
     def validate(self):
         return checker.validate(self.root, self.root / ".github" / "dependabot.yml", "dev")
 
-    def test_missing_config_fails_for_each_detected_surface(self):
+    def write_weekly_wrapper(self):
+        self.write_text("renovate.json", '{"extends":["local>ForgingAlpha/.github:renovate-weekly"]}')
+
+    def test_weekly_inventory_reports_each_uncovered_surface(self):
+        self.write_weekly_wrapper()
+        self.write_dependabot([{"package-ecosystem": "npm", "directory": "/other", "open-pull-requests-limit": 0}])
         fixtures = [
             (".github/workflows/ci.yml", "name: CI\n", "github-actions"),
             ("actions/example/action.yml", "name: Example\nruns:\n  using: composite\n  steps: []\n", "github-actions"),
@@ -100,24 +105,13 @@ class CheckDependabotCoverageTest(unittest.TestCase):
             ("requirements.txt", "requests==2.0.0\n", "pip"),
         ]
 
-        for relative_path, content, ecosystem in fixtures:
+        for relative_path, content, _ in fixtures:
+            self.write_text(relative_path, content)
+        errors = self.validate()
+        for relative_path, _, ecosystem in fixtures:
             with self.subTest(relative_path=relative_path):
-                tmp, root = self.make_repo()
-                self.addCleanup(tmp.cleanup)
-                old_root = self.root
-                try:
-                    self.root = root
-                    self.write_text(relative_path, content)
-                    errors = self.validate()
-                finally:
-                    self.root = old_root
-
-                self.assertTrue(
-                    any(ecosystem in error for error in errors),
-                    "Dependabot coverage must fail when a detected surface has no config. "
-                    f"WHY: every dependency surface needs update coverage or documented unmanaged status. "
-                    f"HOW: inspect missing-config handling; errors={errors!r}",
-                )
+                self.assertTrue(any(f"{relative_path}: missing Dependabot coverage for {ecosystem}" in error
+                                    for error in errors), errors)
 
     def test_only_valid_dev_wrappers_cover_surfaces_without_dependabot(self):
         good = "local>ForgingAlpha/.github:renovate-dev"
@@ -171,6 +165,8 @@ class CheckDependabotCoverageTest(unittest.TestCase):
 
         errors = self.validate()
         self.assertEqual(len(errors), len(paths), errors)
+        self.write_dependabot([{"package-ecosystem": "npm", "directory": "/", "open-pull-requests-limit": 0}])
+        self.assertEqual(self.validate(), errors)
         for path in paths:
             with self.subTest(path=path):
                 error = next(error for error in errors if path in error)
@@ -281,12 +277,14 @@ class CheckDependabotCoverageTest(unittest.TestCase):
         ignored.write_text("{}", encoding="utf-8")
         self.assertEqual(self.validate(), [])
 
-    def test_no_updater_config_is_needed_until_a_surface_is_detected(self):
-        self.assertEqual(self.validate(), [])
+    def test_root_preset_is_required_with_and_without_detected_surfaces(self):
         self.write_text("README.md", "# Example\n")
-        self.assertEqual(self.validate(), [])
+        self.assertIn("root renovate.json is required", self.validate()[0])
         self.write_text("package.json", "{}")
-        self.assertIn("missing Dependabot coverage for npm", " ".join(self.validate()))
+        self.write_dependabot([{"package-ecosystem": "npm", "directory": "/", "open-pull-requests-limit": 0}])
+        self.assertIn("root renovate.json is required", self.validate()[0])
+        self.write_text("renovate.json", '{"forkProcessing":"enabled"}')
+        self.assertIn("must extend only one", self.validate()[0])
 
     def test_legacy_presets_require_inventory_even_without_detected_surfaces(self):
         for name in ("renovate-config", "renovate-weekly"):
@@ -297,7 +295,7 @@ class CheckDependabotCoverageTest(unittest.TestCase):
                 self.write_text("renovate.json", json.dumps(dict(wrapper, enabled=False)))
                 self.assertIn("forbidden policy overrides", " ".join(self.validate()))
 
-    def test_alternate_cannot_disable_inherited_policy_without_a_root_wrapper(self):
+    def test_alternate_config_cannot_replace_a_root_wrapper(self):
         self.write_text(".github/renovate.json5", '{"enabled": false}')
         self.assertIn("alternate Renovate config", " ".join(self.validate()))
 
@@ -329,19 +327,34 @@ class CheckDependabotCoverageTest(unittest.TestCase):
         self.assertIn(str(path), errors[0])
         self.assertIn("could not read Dependabot configuration", errors[0])
 
-    def test_both_dependabot_spellings_conflict_with_dev_and_still_check_legacy_coverage(self):
+    def test_dev_permits_security_only_inventory_for_private_registries(self):
+        self.write_text("renovate.json", json.dumps({"extends": [checker.DEV_PRESET]}))
+        self.write_text("package.json", "{}")
+        registry = {"type": "npm-registry", "url": "https://packages.example.invalid", "token": "${{secrets.NPM_TOKEN}}"}
+        block = {"package-ecosystem": "npm", "directory": "/", "schedule": {"interval": "weekly"},
+                 "registries": ["private"], "open-pull-requests-limit": 0}
+        config = {"version": 2, "registries": {"private": registry}, "updates": [block]}
+        for suffix in ("yml", "yaml"):
+            path = self.write_text(".github/dependabot." + suffix, yaml.safe_dump(config))
+            self.assertEqual(self.validate(), [])
+            for overrides, error in (({"open-pull-requests-limit": 1}, "open-pull-requests-limit: 0"),
+                                     ({"target-branch": "dev"}, "must omit target-branch")):
+                path.write_text(yaml.safe_dump(dict(config, updates=[block | overrides])))
+                self.assertIn(error, self.validate()[0])
+            path.unlink()
+
+    def test_both_dependabot_spellings_check_weekly_coverage(self):
+        self.write_weekly_wrapper()
+        self.write_text("package.json", "{}")
         for suffix in ("yml", "yaml"):
             path = self.write_text(".github/dependabot." + suffix, "version: 2\nupdates: []\n")
-            self.write_text("renovate.json", '{"extends":["local>ForgingAlpha/.github:renovate-dev"]}')
-            self.assertIn("two updaters", self.validate()[0])
-            self.write_text("package.json", "{}")
-            self.write_text("renovate.json", '{"extends":["local>ForgingAlpha/.github:renovate-weekly"]}')
             self.assertIn("missing Dependabot coverage for npm", self.validate()[0])
             path.write_text("version: 2\nupdates: [{package-ecosystem: npm, directory: /}]\n")
             self.assertEqual(self.validate(), [])
             path.unlink()
 
     def test_nested_action_manifest_requires_matching_github_actions_directory(self):
+        self.write_weekly_wrapper()
         self.write_text(".github/workflows/ci.yml", "name: CI\n")
         self.write_text("actions/example/action.yml", "name: Example\nruns:\n  using: composite\n  steps: []\n")
         self.write_dependabot(
@@ -382,6 +395,7 @@ class CheckDependabotCoverageTest(unittest.TestCase):
         )
 
     def test_unmanaged_surfaces_require_documented_reason(self):
+        self.write_weekly_wrapper()
         self.write_text("requirements.txt", "requests==2.0.0\n")
         self.write_dependabot(
             [],
@@ -425,6 +439,7 @@ class CheckDependabotCoverageTest(unittest.TestCase):
         )
 
     def test_directories_globs_cover_multiple_manifest_directories(self):
+        self.write_weekly_wrapper()
         self.write_text("apps/web/package.json", "{\"private\": true}\n")
         self.write_text("apps/admin/package.json", "{\"private\": true}\n")
         self.write_dependabot(
@@ -446,6 +461,8 @@ class CheckDependabotCoverageTest(unittest.TestCase):
         )
 
     def test_report_mode_prints_findings_without_failure(self):
+        self.write_weekly_wrapper()
+        self.write_dependabot([{"package-ecosystem": "npm", "directory": "/other", "open-pull-requests-limit": 0}])
         self.write_text("package.json", "{\"private\": true}\n")
         stderr = io.StringIO()
         with redirect_stdout(io.StringIO()), redirect_stderr(stderr):

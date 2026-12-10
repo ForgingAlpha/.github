@@ -1,5 +1,5 @@
 name: CI Update Ownership
-description: Require zero-limit Dependabot inventory for renovate-config and renovate-weekly and reject it for renovate-dev.
+description: Require a root Renovate preset and validate security-only Dependabot inventory. The inventory is optional for renovate-dev.
 
 runs:
   using: composite

@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Check coverage for detected dependency surfaces.
 
-Only renovate-dev covers surfaces without a Dependabot config. A config alongside
-renovate-dev is an error. The renovate-config and renovate-weekly presets require a
-Dependabot inventory even when no surfaces are detected. ci-update-ownership enforces the zero limit.
+The root renovate-dev preset covers detected surfaces and permits an optional
+security-only Dependabot config. Weekly presets require a Dependabot inventory
+even when no surfaces are detected.
 """
 
 from __future__ import annotations
@@ -28,7 +28,7 @@ import yaml
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "ci-update-ownership/scripts"))
 from validate_update_ownership import (
     DEV_IGNORED_DIRS, DEV_PRESET, OwnershipError, dependabot_config, hosted_repository_is_fork,
-    repository_preset, validate_updater_selection,
+    load_yaml, repository_preset, require_weekly_inventory, validate_security_only_dependabot,
 )
 
 IGNORED_DIRS = {
@@ -438,27 +438,19 @@ def validate(root: Path, config_path: Path, default_branch: str) -> list[str]:
     try:
         config_path = dependabot_config(root, config_path)
         preset = repository_preset(root, Path("renovate.json"), default_branch, is_fork=hosted_repository_is_fork())
-        validate_updater_selection(preset, config_path)
         if preset == DEV_PRESET:
+            if config_path is not None:
+                validate_security_only_dependabot(load_yaml(config_path))
             errors = list(dev_coverage_errors(root, detect_surfaces(root, renovate_dev=True)))
             if not errors:
                 print(f"Renovate covers all detected dependency surfaces through {preset}.")
             return errors
+        config_path = require_weekly_inventory(preset, config_path)
     except OwnershipError as error:
         return [str(error)]
     surfaces = detect_surfaces(root)
     if not surfaces:
         return []
-
-    if config_path is None:
-        for surface in surfaces:
-            errors.append(
-                f"{surface.path}: missing Dependabot coverage for {surface.ecosystem} at {surface.directory}. "
-                "WHAT: .github/dependabot.yml is missing while this dependency surface exists. "
-                "WHY: detected dependencies need update coverage or documented unmanaged status. "
-                "HOW: add the required Dependabot coverage or enroll the repository in renovate-dev."
-            )
-        return errors
 
     config = read_yaml_mapping(config_path, errors)
     if not config:

@@ -109,10 +109,10 @@ all four repositories assigned a direct release route.
    The `forgingalpha-agent-credential` GitHub App opens the PR from Leo's branch to `main`.
    Leo reviews the exact head and personally merges with team approval, strict current-base `CI`,
    CodeQL, Copilot review, resolved threads and a merge commit. Agents never push to `main`.
-3. Immediately after the merge, the App cuts `backmerge/<slug>` from the resulting `main` and opens a catch-up PR to `dev`.
-   Resolve conflicts on that branch. Merging `dev` into `main` would reverse the flow,
-   and the check rejects `main` as a head into `dev`. Land the back-merge before the
-   next promotion from `dev` toward `main`.
+3. Immediately after the merge, the App cuts `backmerge/<slug>` from current `dev`, applies only the
+   reviewed fix or revert (for example, `git cherry-pick -m 1 <emergency-merge-sha>`), and opens a catch-up PR to `dev`.
+   Resolve any conflicts on that branch and verify the PR diff contains only the emergency change.
+   Land the catch-up PR before the next promotion.
 
 ## Shared Checks, Main Source And Recovery
 
@@ -228,7 +228,7 @@ projection observer recognizes a human source merge or a qualified historical na
 
 ## Dependency Proposal Enrollment
 
-**Organization-wide Renovate setup.** Reconcile every non-archived ForgingAlpha repository with the Mend installation on **All repositories**, including forks, new repositories, transfers and unarchives. Investigate every missing or silent job.
+**Organization-wide Renovate setup.** Reconcile every non-archived ForgingAlpha repository with the Mend installation on **All repositories**, including forks, new repositories, transfers and unarchives. Investigate every missing or silent job. Dependency CI requires a root `renovate.json` that extends an approved preset until hosted inheritance is verified.
 
 1. Publish the [inherited configuration](../templates/renovate/org-inherited-config.json) on the default branch of `ForgingAlpha/renovate-config` as `org-inherited-config.json`. The template extends the shared weekly preset and sets `onboarding: false` and `requireConfig: "optional"`. Keep existing wrappers through cutover. [Mend inherited config](https://docs.renovatebot.com/mend-hosted/hosted-apps-config/#inherited-config) · [Renovate configuration modes](https://docs.renovatebot.com/self-hosted-configuration/#requireconfig)
 2. At the organization level, enable **Automated PRs** and **Disable Repo-level Override**. Turn off **Silent mode**, **Require config file** and **Create onboarding PRs**. Verify effective settings on existing repositories. [Mend portal configuration](https://docs.mend.io/integrations/latest/configure-github-cloud-for-sca)
@@ -294,8 +294,9 @@ Verify the restored effective rules.
   cannot read deployment or production secrets and that production environments are restricted to `main`.
   Keep any runtime profile assignment in `.github/update-policy.json` and verify its
   ordinary base is `dev`. Both coverage and ownership require this default for the dev wrapper.
-  Remove the Dependabot YAML and retain alerts and the dependency
-  graph. Keep Dependabot security updates enabled until a hosted run shows Renovate
+  Keep the dependency graph and alerts enabled. Retain a security-only Dependabot YAML when
+  security updates need private `registries` or other settings. Each update block must set
+  `open-pull-requests-limit: 0` and omit `target-branch`. Keep Dependabot security updates enabled until a hosted run shows Renovate
   opening a lockfile-only PR for a transitive npm alert. Verify Mend can read the alerts
   and opens a security PR without a release age.
 - Confirm `allow_auto_merge` is off in repository settings and merge commits are available.
@@ -303,7 +304,7 @@ Verify the restored effective rules.
 - On an adopted direct or staged route, have Leo push a same-repository `hotfix/check-<date>`
   branch and have the App open the test PR from that branch into `main`. Record the passing CI merge-flow
   step and close the PR unmerged. Check that `revert/<slug>` uses the same route
-  and that `backmerge/<slug>` targets `dev`.
+  and that `backmerge/<slug>` starts from current `dev` and carries only the reviewed fix back into `dev`.
 - Before enabling merges, reconcile any manual or agent commits on existing Renovate branches.
   Verify `renovate-branch-integrity` permits only Renovate and organization
   admins to create or update refs matching `refs/heads/renovate/**/*`. Resolve a broken bump through a
@@ -325,15 +326,15 @@ Verify the restored effective rules.
   Dependabot security PR into `dev`, including during updater overlap, verify the REQ-013 CodeQL
   result on its exact source head before Leo merges it. Workers Builds deploys only `main`.
 
-For the inherited weekly policy and existing weekly wrappers, verify the following.
+For repositories on the weekly policy, verify the following.
 
 - Confirm the ordinary updater target against REQ-027, the current default/update
   coupling and the separate security target. Reconcile conflicts through the
   owning qualified transition; this checklist chooses no new default branch.
   Confirm required exact human review and protected merge gates. Verify that the
   organization's Mend Renovate App installation can access the repository.
-- Check the hosted job's resolved preset, managers and default branch. If the
-  repository has a root wrapper, check it against the [consumer examples](../README.md#dependency-and-security-flow).
+- Check the hosted job's resolved preset, managers and default branch. Check the
+  required root wrapper against the [consumer examples](../README.md#dependency-and-security-flow).
   Existing consumers may retain the
   `renovate-weekly` alias, an explicit matching base, and reviewed package splits.
   Keep the local update-policy file for an assigned runtime profile. Reconcile
@@ -350,8 +351,8 @@ For the inherited weekly policy and existing weekly wrappers, verify the followi
   limits, runtime and first-party Action exclusions, and disabled Renovate
   `automerge` and `platformAutomerge`.
 - At setup and cutover, verify the dependency graph and Dependabot alerts are
-  enabled. For `renovate-dev`, verify both Dependabot YAML files are absent and the
-  organization keeps Dependabot security updates enabled until the [hosted pilot meets REQ-013](../README.md#req-013---immediate-security-updates).
+  enabled. For `renovate-dev`, verify any Dependabot YAML is security-only and its private registry settings
+  are preserved. Keep Dependabot security updates enabled until the [hosted pilot meets REQ-013](../README.md#req-013---immediate-security-updates).
   Confirm required CI detects exactly one update owner for every dependency surface.
 - Outside `renovate-dev`, verify that Dependabot security updates are enabled. An organization security
   configuration can apply these settings to selected existing repositories.
