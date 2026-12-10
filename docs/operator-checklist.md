@@ -84,8 +84,8 @@ python3 -I -B actions/native-auto-merge/observe.py OWNER/REPO PR_NUMBER MERGE_CO
 ### Emergency route to main
 
 Use this procedure for a production emergency on any adopted direct or staged route.
-After Leo merges `.github` PR #149, he creates the live organization branch ruleset as part of
-the `dev` twins rollout. Target `hotfix/**/*` and `revert/**/*` across all repositories.
+Alpha creates the human-only hotfix ruleset and both `dev` twins in one GitHub session, independently of when PR #149 merges.
+Target `refs/heads/hotfix/**/*` and `refs/heads/revert/**/*` across all repositories for the hotfix ruleset.
 Enable **Restrict creations** and **Restrict updates**. Grant **Always allow** only to
 `@ForgingAlpha/human-approvers`. Verify the ruleset is active for both single-level and nested
 branch names before using the route. It grants no bypass on `main`.
@@ -228,11 +228,11 @@ projection observer recognizes a human source merge or a qualified historical na
 
 ## Dependency Proposal Enrollment
 
-**Organization-wide Renovate setup.** Reconcile every non-archived ForgingAlpha repository with the Mend installation on **All repositories**, including forks, new repositories, transfers and unarchives. Investigate every missing or silent job. Dependency CI requires a root `renovate.json` that extends an approved preset until hosted inheritance is verified.
+**Organization-wide Renovate setup.** Reconcile every non-archived ForgingAlpha repository with the Mend installation on **All repositories**, including forks, new repositories, transfers and unarchives. Investigate every missing or silent job. Dependency CI accepts a non-fork on the inherited weekly policy without a root `renovate.json`.
 
-1. Publish the [inherited configuration](../templates/renovate/org-inherited-config.json) on the default branch of `ForgingAlpha/renovate-config` as `org-inherited-config.json`. The template extends the shared weekly preset and sets `onboarding: false` and `requireConfig: "optional"`. Keep existing wrappers through cutover. [Mend inherited config](https://docs.renovatebot.com/mend-hosted/hosted-apps-config/#inherited-config) · [Renovate configuration modes](https://docs.renovatebot.com/self-hosted-configuration/#requireconfig)
+1. Publish the [inherited configuration](../templates/renovate/org-inherited-config.json) on the default branch of `ForgingAlpha/renovate-config` as `org-inherited-config.json`. The template extends the shared weekly preset and sets `onboarding: false` and `requireConfig: "optional"`. [Mend inherited config](https://docs.renovatebot.com/mend-hosted/hosted-apps-config/#inherited-config) · [Renovate configuration modes](https://docs.renovatebot.com/self-hosted-configuration/#requireconfig)
 2. At the organization level, enable **Automated PRs** and **Disable Repo-level Override**. Turn off **Silent mode**, **Require config file** and **Create onboarding PRs**. Verify effective settings on existing repositories. [Mend portal configuration](https://docs.mend.io/integrations/latest/configure-github-cloud-for-sca)
-3. Before releasing CI that accepts a missing weekly wrapper, verify a hosted run on a non-fork with no config. Confirm Mend loaded the weekly preset, processed the default branch interactively and kept automerge off. Verify an active fork with `"forkProcessing": "enabled"` in root `renovate.json` and verify a qualified `renovate-dev` repository separately. Check new repositories against the same policy even when they have no dependencies yet. [Mend fork processing](https://docs.renovatebot.com/mend-hosted/hosted-apps-config/#fork-processing)
+3. Verify a hosted run on a non-fork without a local config. Confirm Mend loaded the weekly preset, processed the default branch interactively and kept automerge off. Verify an active fork with `"forkProcessing": "enabled"` in root `renovate.json` and verify a qualified `renovate-dev` repository separately. Check new repositories against the same policy even when they have no dependencies yet. [Mend fork processing](https://docs.renovatebot.com/mend-hosted/hosted-apps-config/#fork-processing)
 
 **One-time organization ruleset cutover (Leo).**
 
@@ -247,8 +247,9 @@ projection observer recognizes a human source merge or a qualified historical na
    repositories (`~ALL`, no exclusions) and only `refs/heads/renovate/**/*`. Restrict
    creations and updates. Grant **Always allow** only to Mend Renovate (Integration `2740`)
    and organization admins. Record its ID and verify coverage on single-level and nested branches.
-3. Leo merges control-plane PR #618, which amends ASR-AUTH-005 and ASR-AUTH-006.
-4. Create two active organization branch rulesets targeting all repositories (`~ALL`) and
+3. Control-plane PR #618 has merged with the amendments to ASR-AUTH-005 and ASR-AUTH-006.
+4. In one GitHub session, Alpha creates the [human-only hotfix ruleset](#emergency-route-to-main) and the two `dev` twins.
+   Both active `dev` rulesets target all repositories (`~ALL`) and
    only `refs/heads/dev`, with both exclusion lists empty. Copy the complete pull request
    rule from `25795345` into `dev-human-review` and the update restriction from `25795380`
    into `dev-update-authority`. Configure the complete bypass lists as follows.
@@ -272,8 +273,7 @@ projection observer recognizes a human source merge or a qualified historical na
    and CI (`18680561`). Verify neither App can bypass these controls, scanning or deletion and force-push
    protection (`14931744`). Before enabling Renovate merges, also verify strict CI, the required workflow
    and merge commits (`29025418` where applicable).
-7. Leo merges `.github` PR #149, then creates the branch ruleset in [Emergency route to main](#emergency-route-to-main).
-   Record one passing required `verify-team-review` run on
+7. Record one passing required `verify-team-review` run on
    an `alpha-platform` PR targeting `dev` under ruleset `28114805`, using the merged verifier.
    Keep the originals on `dev` throughout the pilot. The pre-#149 verifier requires `25795345`
    and the merged verifier requires the new review twin.
@@ -294,9 +294,8 @@ Verify the restored effective rules.
   cannot read deployment or production secrets and that production environments are restricted to `main`.
   Keep any runtime profile assignment in `.github/update-policy.json` and verify its
   ordinary base is `dev`. Both coverage and ownership require this default for the dev wrapper.
-  Keep the dependency graph and alerts enabled. Retain a security-only Dependabot YAML when
-  security updates need private `registries` or other settings. Each update block must set
-  `open-pull-requests-limit: 0` and omit `target-branch`. Keep Dependabot security updates enabled until a hosted run shows Renovate
+  Remove `.github/dependabot.yml` or `.github/dependabot.yaml` if present. In repository settings,
+  keep the dependency graph and alerts enabled. Keep Dependabot security updates enabled until a hosted run shows Renovate
   opening a lockfile-only PR for a transitive npm alert. Verify Mend can read the alerts
   and opens a security PR without a release age.
 - Confirm `allow_auto_merge` is off in repository settings and merge commits are available.
@@ -333,8 +332,8 @@ For repositories on the weekly policy, verify the following.
   owning qualified transition; this checklist chooses no new default branch.
   Confirm required exact human review and protected merge gates. Verify that the
   organization's Mend Renovate App installation can access the repository.
-- Check the hosted job's resolved preset, managers and default branch. Check the
-  required root wrapper against the [consumer examples](../README.md#dependency-and-security-flow).
+- Check the hosted job's resolved preset, managers and default branch. If a root wrapper is present,
+  check it against the [consumer examples](../README.md#dependency-and-security-flow).
   Existing consumers may retain the
   `renovate-weekly` alias, an explicit matching base, and reviewed package splits.
   Keep the local update-policy file for an assigned runtime profile. Reconcile
@@ -351,8 +350,8 @@ For repositories on the weekly policy, verify the following.
   limits, runtime and first-party Action exclusions, and disabled Renovate
   `automerge` and `platformAutomerge`.
 - At setup and cutover, verify the dependency graph and Dependabot alerts are
-  enabled. For `renovate-dev`, verify any Dependabot YAML is security-only and its private registry settings
-  are preserved. Keep Dependabot security updates enabled until the [hosted pilot meets REQ-013](../README.md#req-013---immediate-security-updates).
+  enabled. For `renovate-dev`, verify both Dependabot filenames are absent. Keep Dependabot security updates
+  enabled in repository settings until the [hosted pilot meets REQ-013](../README.md#req-013---immediate-security-updates).
   Confirm required CI detects exactly one update owner for every dependency surface.
 - Outside `renovate-dev`, verify that Dependabot security updates are enabled. An organization security
   configuration can apply these settings to selected existing repositories.

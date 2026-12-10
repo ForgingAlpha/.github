@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Check coverage for detected dependency surfaces.
 
-The root renovate-dev preset covers detected surfaces and permits an optional
-security-only Dependabot config. Weekly presets require a Dependabot inventory
-even when no surfaces are detected.
+renovate-dev covers detected surfaces and rejects either Dependabot filename.
+Inherited weekly policy requires Dependabot inventory for detected surfaces.
+Explicit weekly presets require inventory even when no surfaces are detected.
 """
 
 from __future__ import annotations
@@ -28,7 +28,7 @@ import yaml
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "ci-update-ownership/scripts"))
 from validate_update_ownership import (
     DEV_IGNORED_DIRS, DEV_PRESET, OwnershipError, dependabot_config, hosted_repository_is_fork,
-    load_yaml, repository_preset, require_weekly_inventory, validate_security_only_dependabot,
+    repository_preset, validate_updater_selection,
 )
 
 IGNORED_DIRS = {
@@ -438,19 +438,25 @@ def validate(root: Path, config_path: Path, default_branch: str) -> list[str]:
     try:
         config_path = dependabot_config(root, config_path)
         preset = repository_preset(root, Path("renovate.json"), default_branch, is_fork=hosted_repository_is_fork())
+        validate_updater_selection(preset, config_path)
         if preset == DEV_PRESET:
-            if config_path is not None:
-                validate_security_only_dependabot(load_yaml(config_path))
             errors = list(dev_coverage_errors(root, detect_surfaces(root, renovate_dev=True)))
             if not errors:
                 print(f"Renovate covers all detected dependency surfaces through {preset}.")
             return errors
-        config_path = require_weekly_inventory(preset, config_path)
     except OwnershipError as error:
         return [str(error)]
     surfaces = detect_surfaces(root)
     if not surfaces:
         return []
+    if config_path is None:
+        return [
+            f"{surface.path}: missing Dependabot coverage for {surface.ecosystem} at {surface.directory}. "
+            "WHAT: the Dependabot inventory is missing. "
+            "WHY: inherited weekly policy requires inventory for detected dependency surfaces. "
+            "HOW: add a matching zero-limit Dependabot update block or document the unmanaged surface."
+            for surface in surfaces
+        ]
 
     config = read_yaml_mapping(config_path, errors)
     if not config:
@@ -512,7 +518,7 @@ def main(argv: list[str] | None = None) -> int:
             file=sys.stderr,
         )
         print(
-            "HOW: verify the root Renovate preset and the applicable Dependabot configuration below.",
+            "HOW: verify the inherited or explicit Renovate policy and the applicable Dependabot configuration below.",
             file=sys.stderr,
         )
         for error in errors:

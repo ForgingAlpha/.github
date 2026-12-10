@@ -149,7 +149,6 @@ human team. The seed must be the sole parentless commit and contain only a
 regular `README.md`. The candidate must contain these four regular governing files:
 `README.md`, `docs/governing-source-bindings.json`, `AGENTS.md` and `CLAUDE.md`.
 A documentation fork must also contain a regular root `renovate.json` holding only `{"forkProcessing":"enabled"}`. No other paths are admitted.
-Application dependency CI separately requires the fork marker alongside an approved preset.
 
 From the trusted shared source revision, compute the registration locally using
 the verified GitHub IDs and full commit SHAs.
@@ -285,11 +284,11 @@ The common job runs the following once, before product jobs, with exact head/bas
 5. Full workflow/composite inventory: actionlint and check_workflows.py always run for
    application profiles, including Markdown-only changes. Existing reviewed exceptions
    retain their owned validation; they cannot skip this complete check.
-6. Validate dependency coverage and update ownership. Require root `renovate.json` to extend
-   one approved preset. Active forks also require `"forkProcessing": "enabled"`.
-   Weekly presets require a security-only Dependabot inventory covering their dependency surfaces.
-   With `renovate-dev`, an inventory is optional. Each supplied update block must set
-   `open-pull-requests-limit: 0` and omit `target-branch`. Any explicit update policy must match the default branch.
+6. Validate dependency coverage and update ownership. Non-forks inherit weekly policy without a local Renovate file.
+   Active forks require `"forkProcessing": "enabled"`. The weekly policy requires a zero-limit
+   Dependabot inventory for detected surfaces. Explicit weekly presets always require the inventory.
+   With `renovate-dev`, reject either Dependabot filename and keep security updates enabled in
+   repository settings. Any explicit update policy must match the default branch.
 7. Pinned dependency-review Action with low severity and existing license policy and
    exact-artifact evidence validation. Add the scoped `workspace` input at
    ci-dependency-review/action.yml, defaulting to the existing github.workspace.

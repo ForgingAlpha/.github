@@ -651,12 +651,12 @@ coverage and updater access before transferring ownership. The control-plane
 operator SHALL reconcile the rollout record with all non-archived repositories.
 A shared preset change SHALL account for every repository that inherits it, including those without a local file. Required CI validates
 the central presets, repository coverage and absence of overlapping normal-update ownership.
-Repositories using `renovate-config` or `renovate-weekly` SHALL keep a Dependabot
+Repositories explicitly selecting `renovate-config` or `renovate-weekly` SHALL keep a Dependabot
 inventory. CI checks its coverage of every surface and requires zero normal
-PR capacity. A `renovate-dev` repository MAY keep a security-only Dependabot configuration.
-Every update block SHALL set `open-pull-requests-limit: 0` and omit `target-branch`.
-Dependency CI SHALL require a root `renovate.json` that extends one approved preset until
-the operator verifies hosted weekly inheritance on a non-fork without a local config.
+PR capacity. Dependency CI SHALL admit a non-fork without a root `renovate.json` under the organization's inherited weekly policy.
+That policy requires zero-limit Dependabot inventory for detected dependency surfaces.
+CI SHALL reject either `.github/dependabot.yml` or `.github/dependabot.yaml` in a `renovate-dev` repository.
+Dependabot security updates come from repository settings under REQ-013.
 CI SHALL reject local configurations that disable Renovate. Active forks SHALL keep `"forkProcessing": "enabled"` in root `renovate.json`.
 Any explicit owner SHALL be `renovate`. Any explicit base SHALL match the selected preset's target,
 `dev` for `renovate-dev` or the observed default branch for the weekly presets. A change of normal-update ownership leaves
@@ -845,9 +845,9 @@ protected `dev` base. Every required check on the current revision and base, inc
   January 27, 2026. [GitHub changelog](https://github.blog/changelog/2026-01-27-changes-to-github-dependabot-pull-request-comment-commands/)
 
 Leo SHALL first disable `allow_auto_merge` wherever enabled and keep it off in every repository.
-He then creates `renovate-branch-integrity`. Next he merges control-plane PR #618, which amends
-ASR-AUTH-005 and ASR-AUTH-006. After the amendment merges, he SHALL create two
-active organization branch rulesets for all repositories (`~ALL`, no exclusions)
+He then creates `renovate-branch-integrity`. Control-plane PR #618 amended ASR-AUTH-005 and ASR-AUTH-006.
+Alpha creates the human-only hotfix ruleset and both `dev` twins in one GitHub session, independently of when PR #149 merges.
+The two active organization `dev` rulesets SHALL cover all repositories (`~ALL`, no exclusions)
 on `refs/heads/dev` only. Copy the complete rules from each named original.
 The following table is the complete bypass list for each twin.
 
@@ -862,7 +862,7 @@ Organization admins are human reviewers. On `dev`, designated human review can c
 only to the update restriction. No agent App receives either bypass.
 Leo SHALL export both twins, compare their selectors, rules and complete actor lists with
 these settings, and record both new ruleset IDs. Verify overlap on a repository with `dev`
-and check coverage on one without it. Leo then merges `.github` PR #149. Observe one passing
+and check coverage on one without it. Observe one passing
 required `verify-team-review` run on an `alpha-platform` PR targeting `dev` using the merged
 verifier before removing only `refs/heads/dev` from `25795345` and `25795380`. During
 overlap the old verifier requires `25795345` and the merged verifier requires the review twin.
@@ -1054,10 +1054,10 @@ Every change to `main` requires a PR that Leo reviews and merges.
 
 On any adopted direct or staged route, Leo MAY declare a production emergency by pushing one small
 fix or revert to a same-repository `hotfix/<slug>` or `revert/<slug>` branch. An organization
-branch ruleset targeting only `hotfix/**/*` and `revert/**/*` SHALL enforce **Restrict creations**
+branch ruleset targeting only `refs/heads/hotfix/**/*` and `refs/heads/revert/**/*` SHALL enforce **Restrict creations**
 and **Restrict updates**. Its sole bypass actor SHALL be `@ForgingAlpha/human-approvers` with
-**Always allow**. It grants no bypass on `main`. As part of the `dev` twins rollout, Leo creates
-this live ruleset after he merges `.github` PR #149 and before using the emergency route.
+**Always allow**. It grants no bypass on `main`. Alpha creates this ruleset in the same GitHub session
+as the two `dev` twins under REQ-024 and verifies it before using the emergency route.
 
 The `forgingalpha-agent-credential` GitHub App SHALL open the PR from Leo's branch to `main`.
 Leo SHALL review the exact head and personally merge under the usual production gates.
@@ -1811,15 +1811,15 @@ not restore artifacts across incompatible OTP/Elixir combinations.
 
 ### Dependency And Security Flow
 
-Every active repository needs Renovate. Dependency CI requires a root `renovate.json` that extends one approved preset.
-To prepare hosted weekly inheritance for non-forks, publish the [inherited configuration template](templates/renovate/org-inherited-config.json) as
+Every active repository needs Renovate. A non-fork inherits the organization's weekly policy without a root `renovate.json`.
+For hosted inheritance, publish the [inherited configuration template](templates/renovate/org-inherited-config.json) as
 `ForgingAlpha/renovate-config/org-inherited-config.json` on that repository's default branch. It extends this repository's
 weekly preset and sets `onboarding: false` and `requireConfig: "optional"`. A default preset discovered during onboarding alone
 does not apply it to a repository without a config. [Renovate presets](https://docs.renovatebot.com/config-presets/#grouporganization-level-presets) · [Mend hosted configuration](https://docs.renovatebot.com/mend-hosted/hosted-apps-config/#inherited-config) · [Renovate configuration modes](https://docs.renovatebot.com/self-hosted-configuration/#requireconfig)
 
 Mend skips forks by default on an **All repositories** installation. Each active fork needs root `renovate.json` on
-its default branch with `"forkProcessing": "enabled"` alongside its approved preset.
-A non-fork on the weekly policy can use the following wrapper. [Mend fork processing](https://docs.renovatebot.com/mend-hosted/hosted-apps-config/#fork-processing)
+its default branch with `{"forkProcessing":"enabled"}`, or the same field alongside an explicit preset.
+Existing non-fork weekly wrappers may still select the preset explicitly. [Mend fork processing](https://docs.renovatebot.com/mend-hosted/hosted-apps-config/#fork-processing)
 
 ```json
 {
@@ -1848,18 +1848,18 @@ The dev preset owns the base selection, the non-dev guard and the two PR types
 CI rejects `"enabled": false` on every route. To freeze production,
 hold the promotion PR for the adopted release route.
 
-Both `ci-update-ownership` and `ci-dependabot-coverage` check the consumer's root Renovate config.
-With `renovate-dev`, the Dependabot config is optional. Keep it when security updates need private
-registry credentials or other settings. Both checks require zero normal PR capacity and no
-`target-branch` in every supplied update block. CI checks tracked dependency surfaces against
-the dev preset's ignored directories even when a Dependabot config is present. It uses
+Both `ci-update-ownership` and `ci-dependabot-coverage` accept inherited weekly policy.
+With `renovate-dev`, both checks reject either Dependabot filename, even for a security-only inventory.
+Keep the dependency graph, alerts and Dependabot security updates enabled in repository settings under REQ-013.
+CI checks tracked dependency surfaces against the dev preset's ignored directories. It uses
 Renovate's filename pattern for pip requirements. Local requirement (`-r`) and
 constraint (`-c`) includes must point to files with a discoverable name such as
 `requirements-prod.txt` outside ignored directories. CI also checks nested includes.
 Dockerfiles and Compose files under `vendor/` or `examples/` are unmanaged by
 `renovate-dev`, even when a Compose file elsewhere builds from one of those Dockerfiles.
 Each external Action SHA pin requires a version or branch comment.
-`renovate-config` and `renovate-weekly` require a zero-limit Dependabot inventory. At cutover the
+Explicit `renovate-config` and `renovate-weekly` wrappers require a zero-limit Dependabot inventory.
+Inherited weekly policy requires that inventory wherever CI detects dependency surfaces. At cutover the
 operator verifies repository identity, App access, the effective preset,
 manager discovery, target protections and required CI. Reconcile open routine
 proposals so coverage continues.
@@ -2375,7 +2375,7 @@ jobs protect plan authority, not helper files after a consumer lifecycle script 
 | `ci-alphaapps-policy` | Source-truth baseline structure and fail-closed human CODEOWNERS boundaries |
 | `ci-markdown` | Locked validation of tracked Markdown under repository policy on Linux |
 | `ci-github-actions` | Actionlint, immutable refs, permissions, and trigger safety |
-| `ci-dependabot-coverage` | Checks surfaces against the root preset. Weekly presets require per-surface Dependabot inventory. With `renovate-dev`, CI validates any optional security-only Dependabot config. |
+| `ci-dependabot-coverage` | Checks weekly dependency surfaces against the Dependabot inventory. With `renovate-dev`, rejects either Dependabot filename and checks the surfaces against the dev preset. |
 | `ci-update-ownership` | Reviewed Renovate preset, target branch and absence of overlapping updater authority |
 | `ci-runtime-profile` | Exact consumer mise projection against the central assigned runtime tuple |
 | `ci-dependency-review` | Mandatory PR vulnerability review and central approved-license policy |
