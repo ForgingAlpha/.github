@@ -1,0 +1,6 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-inherited-schema.json",
+  "extends": ["local>ForgingAlpha/.github:renovate-config"],
+  "onboarding": false,
+  "requireConfig": "optional"
+}

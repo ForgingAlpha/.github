@@ -93,25 +93,8 @@ def same_bot(graph, rest):
             and graph["databaseId"] == rest["id"] and graph["id"] == rest["node_id"] and bool(graph["id"]))
 
 
-def request_evidence(snapshot, pull, policy):
-    arm = pull.get("auto_merge")
-    events = snapshot["arm"]["nodes"]
-    if arm is None:
-        require(not events or (len(events) == 1 and events[0]["__typename"] == "AutoMergeDisabledEvent"),
-                "native request record and timeline disagree")
-        return None
-    require(approved_request(arm, policy) and len(events) == 1,
-            "unqualified native request on the pull request")
-    event, actor = events[0], arm["enabled_by"]
-    require(event["__typename"] == "AutoMergeEnabledEvent" and same_bot(event["actor"], actor)
-            and event["id"] and timestamp(event["createdAt"]) >= timestamp(pull["created_at"]),
-            "native request timeline does not match the enrolled principal")
-    return {"actor_id": actor["id"], "actor_node": actor["node_id"], "event": event["id"],
-            "enabled_at": event["createdAt"], "method": "MERGE"}
-
-
 def collect(api, repository, pull, policy):
-    from eligibility import verify_eligible
+    require(pull.get("auto_merge") is None, "GitHub native auto-merge is disabled on all branches")
     team_checker = str(HERE.parent / "ci-org-baseline/scripts")
     if team_checker not in sys.path:
         sys.path.insert(0, team_checker)
@@ -132,11 +115,7 @@ def collect(api, repository, pull, policy):
             "head is reused or its PR association cannot be proved")
     rules = [row for page in api.pages(f"repos/{repository}/rules/branches/{branch}?per_page=100",
                                        fresh=True) for row in page]
-    verify_team_review.verify_rule(rules)
-    designated = next(rule["parameters"] for rule in rules
-                      if rule.get("ruleset_id") == verify_team_review.HUMAN_REVIEW_RULE and rule["type"] == "pull_request")
-    minimum = next(row["minimum_approvals"] for row in designated["required_reviewers"]
-                   if row["reviewer"]["type"] == "Team" and row["reviewer"]["id"] == team_id)
+    minimum_by_rule = verify_team_review.verify_rule(rules, branch, repository, lambda path: api.get(path, fresh=True))
     team = api.get(TEAM_PATH, fresh=True)
     require(team["id"] == team_id and team["organization"]["login"] == "ForgingAlpha", "team identity changed")
     members = {row["id"]: row["login"] for page in api.pages(TEAM_PATH + "/members?per_page=100", fresh=True)
@@ -154,12 +133,10 @@ def collect(api, repository, pull, policy):
             "ambiguous head update order")
     different_pusher = any(row.get("parameters", {}).get("require_last_push_approval") is True
                            for row in rules if row["type"] == "pull_request")
-    approvals = review_evidence(snapshot, pull, members, minimum, history[0], different_pusher)
-    arm = request_evidence(snapshot, pull, policy)
-    if arm:
-        from protection import verify_qualification
-        verify_eligible(api, repository, pull, policy)
-        verify_qualification(api, repository, policy, rules)
+    approvals = review_evidence(snapshot, pull, members, max(minimum_by_rule.values()), history[0], different_pusher)
+    events = snapshot["arm"]["nodes"]
+    require(not events or (len(events) == 1 and events[0]["__typename"] == "AutoMergeDisabledEvent"),
+            "native request record and timeline disagree")
     tip = api.get(f"repos/{repository}/branches/{branch}", fresh=True)
     compare = api.get(f"repos/{repository}/compare/{base}...{head}", fresh=True)
     require(tip["name"] == branch and tip["protected"] is True and tip["commit"]["sha"] == base
@@ -167,8 +144,8 @@ def collect(api, repository, pull, policy):
             "head does not contain the current protected base")
     merge = snapshot["potentialMergeCommit"]
     return {"schema": SCHEMA, "repository_id": policy["repository_id"], "pr": pr, "pr_node": pull["node_id"],
-            "branch": branch, "head": head, "base": base, "integration": merge["oid"],
-            "tree": merge["tree"]["oid"], "head_ref": ref, "head_update_id": history[0]["id"], "reviews": approvals, "request": arm}
+            "branch": branch, "ruleset_ids": sorted(minimum_by_rule), "head": head, "base": base, "integration": merge["oid"],
+            "tree": merge["tree"]["oid"], "head_ref": ref, "head_update_id": history[0]["id"], "reviews": approvals, "request": None}
 
 
 def external_id(pull):

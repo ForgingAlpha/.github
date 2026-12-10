@@ -6,9 +6,9 @@ an effect. Source on protected main is active at merge. Product deployment and h
 
 ## Human Merge Boundary
 
-- Require pull requests, designated human-team or applicable code-owner approval of
-  the exact current revision, stale-approval dismissal, current-base checks and `CI`
-  on protected branches. Keep scanning and merge-shape protections independent.
+- Require pull requests, current-base checks and `CI` on protected branches. Require exact
+  current-head human approval and stale-approval dismissal outside Renovate's eligible
+  PRs into `dev` under REQ-024. Keep scanning and merge-shape protections independent.
 - Preserve personal human merges for all branch promotions, including separate security
   projections to main, exceptional CI overrides and changes to review or merge authority.
   This includes its protections, requester, proof producer, caller and enrollment.
@@ -43,9 +43,10 @@ CODEOWNERS check. Consider disclosure before adding a private repository to this
    `refs/heads/main` with no fixed SHA. If GitHub returns another representation,
    retain the existing check until the binding is qualified.
 2. Qualify a real PR with the product CI and the required workflow. Verify the
-   intended human team, write access, all-file coverage and bypass settings. Prove
-   an eligible approval allows the current head and an absent or ineligible approval
-   blocks it. Repeat after a changed commit, an empty commit, a base merge and an
+   intended human team, write access, all-file coverage and bypass settings. Verify that an
+   eligible approval satisfies the review rule on the current head. With an identity subject
+   to that rule, verify that missing or ineligible approval blocks the merge. Repeat after
+   a changed commit, an empty commit, a base merge and an
    identical-tree rebase. Each new head must require fresh approval. Hold enrollment
    if any case fails. Verify removing or replacing the product caller cannot satisfy
    the independently required workflow. Check the existing job token can read
@@ -59,128 +60,59 @@ CODEOWNERS check. Consider disclosure before adding a private repository to this
    refuse verification. If the head, base or push tip moves, qualify the new
    integration or current push. Replaying an obsolete event cannot refresh it.
    The product action verifies configuration in the caller's job. The separate
-   required workflow binds its own source commit, and GitHub enforces human approval.
+   required workflow binds its own source commit. Before Leo merges to `main` or `staging`,
+   verify exact-head `human-approvers` approval, including when he acts as an administrator.
 4. To reverse enrollment, restore and verify the canonical CODEOWNERS file and its
    enforcement first, remove the central entry second, and retire the required
    workflow rule last. Keep the published verifier available at its qualified path
    until every rule requiring it has been retired or migrated.
 
-### Native auto-merge enrollment
+### Native auto-merge
 
-The target repository’s owner selects its ordinary paths and security-source policy.
-A human personally reviews and merges that enrollment into the protected target branch.
-The two shared workflows read `.github/native-auto-merge.json` from the verified Git
-tree at the exact current **base** commit. A proposed configuration cannot enroll its
-own PR. No target is enrolled by the following illustration. The zero IDs deliberately
-fail validation.
+At cutover, disable GitHub native auto-merge (`allow_auto_merge`) in every repository
+and reconcile previously armed requests. Keep merge queues disabled. Renovate merges
+its own eligible dependency PRs into `dev` through the PR merge API. Every change to `main`
+requires a PR that Leo reviews and merges.
 
-```json
-{
-  "repository_id": 0,
-  "branch": "dev",
-  "requester_id": 0,
-  "proof_app_id": 0,
-  "proof_context": "Exact human approval",
-  "ruleset_qualification": {"sha256": "<owner-verified fingerprint>", "observed_at": "<UTC inspection time>"},
-  "ordinary_paths": ["docs/guides/**"],
-  "security_sources": false
-}
-```
-
-Use the target’s numeric repository ID, the requester bot’s numeric **user ID**
-and the independent proof producer’s numeric **App ID**. The branch is `dev` or `main`.
-For ordinary task PRs every changed path, including both sides of a rename, must be an
-admitted exact path or fall under an admitted `directory/**`. Hidden paths, workflow
-and control directories, README and instruction files, and the other reserved names in
-[the enrollment reader](../actions/native-auto-merge/enrollment.py) stay outside that
-path selection. Enable `security_sources` only on a separately qualified protected
-default branch where the existing trusted classifier and proof/observer can establish
-all REQ-013 and REQ-014 obligations.
-
-Use the protected default branch’s thin `.github/workflows/native-merge.yml` caller.
-Grant only the reads required by the called jobs. The caller routes these events to
-protected shared definitions and supplies no PR checkout, cache or artifacts.
-
-| Consumer event | Shared workflow called by the fixed caller |
-| --- | --- |
-| `pull_request_target` on `opened` or `ready_for_review`; or a completed successful `AlphaApps Security Classification` check from App `4618077` | `ForgingAlpha/.github/.github/workflows/request-auto-merge.yml@main` |
-| `workflow_run` on completion of the named unprivileged PR or PR-review signal workflows | `ForgingAlpha/.github/.github/workflows/verify-native-merge-approval.yml@main` |
-
-Wake the proof on review submission or dismissal, head or base changes, draft/ready
-transitions, and native enable or disable events even after CI finishes. A signal only
-identifies the affected same-repository PRs and heads. An ambiguous shared head must
-supersede an earlier green proof for every affected enrolled PR. Verify that invalidation
-and restoration under concurrent hosted events before requiring the check. Keep product
-CI independent so either approval or CI can finish first. When a check completes in the
-merge second, the observer requires the GitHub rule evaluation for that actual merge
-to name the successful check run and App. An unreadable or truncated evaluation leaves
-the outcome unverified. [GitHub rule-suite metadata](https://docs.github.com/en/rest/repos/rule-suites#get-a-repository-rule-suite)
-
-| Branch-restricted environment | Dedicated identity and inputs |
-| --- | --- |
-| `native-merge-request` | Requester App with variable `NATIVE_MERGE_REQUEST_CLIENT_ID` and secret `NATIVE_MERGE_REQUEST_PRIVATE_KEY` |
-| `native-merge-proof` | Independent check producer with variable `NATIVE_MERGE_PROOF_CLIENT_ID` and secret `NATIVE_MERGE_PROOF_PRIVATE_KEY` |
-
-Before separately authorizing activation, verify both installations, reachable workflow
-sources and every credential access path. The requester needs GitHub write scopes that
-can authorize operations beyond requesting auto-merge. The protected code, credential
-isolation and actual rules must jointly prevent agent access, direct merges, protected-ref
-writes, self-approval and bypass. Retain each identity’s actual grant and effective
-organization, repository and inherited rules. Unavailable bypass or actor data leaves the
-route unqualified.
-
-The settings owner qualifies the branch under their own authority.
-
-1. From the reviewed shared checkout, obtain the visible fingerprint and applicable
-   ruleset IDs with `python3 -I -B actions/native-auto-merge/request.py ruleset-snapshot ForgingAlpha/REPO dev`
-   (or `main`). The command uses the scoped read connection. It includes update
-   restrictions, safety rules and inherited enterprise rules. It performs no mutation.
-2. In the owning settings for **each** ID, inspect full actor lists, bypass modes,
-   selectors, update admission and actual effective grants. Verify that exactly the
-   authorized human exceptions survive, that neither App can bypass review, proof,
-   CI or security, and that the requester can request native completion without
-   permission to merge directly. Retain that inspection in the authorized settings
-   record. GitHub omits bypass actors from a repository REST response when the
-   reader lacks ruleset write access. A missing list supplies no evidence.
-   [GitHub ruleset visibility](https://docs.github.com/en/rest/repos/rules#get-a-repository-ruleset)
-3. Qualify a bypass-only change on a separately authorized representative ruleset
-   for each applicable ownership layer. Verify that the read-only fingerprint changes
-   when adding, changing or removing a bypass without changing visible rules. Verify
-   both the prior and restored actor state with the authorized owner. If a layer or
-   edit path cannot be observed or tested, keep the branch on the human procedure.
-4. Fingerprint the target again after the complete owner inspection. Both reads
-   must agree. Record the matching `sha256` and actual inspection time in
-   `observed_at` (UTC with a trailing `Z`, after the latest update’s whole second).
-   The enrollment PR binds them to the repository and branch. Changed or incomplete
-   rules require fresh qualification. Before any ruleset, App grant or protection
-   change, stop requests and have the owner disarm and reconcile outstanding requests
-   while the existing protections still hold. Grant and classic branch-protection
-   changes fall outside this ruleset fingerprint. For an armed PR the proof producer
-   checks the fingerprint again. GitHub must still enforce protection when it merges.
-
-Require strict current-base `CI` from the expected Actions producer and strict
-`Exact human approval` from the enrolled proof App. Verify the designated human team,
-scanning and all other required gates without a bypass for either identity. Exercise
-same-diff pushes by a writer, a withdrawn review, retargeting, changed integration,
-and two PRs sharing a head. Show that an already-green check or an externally armed
-request cannot complete a manual-only PR. Exercise expired or lost responses, manual
-disarm, and the real human path on excluded PRs. A skipped requester, a failed proof,
-or a blocked native path does not establish that a human can merge. Record check
-producer and subject, review, requester, actual merger and resulting content separately.
-Keep failures and unqualified cases visible. Source preparation supplies no hosted settings,
-App setup, consumer caller or activation.
-
-After GitHub reports an ordinary native merge, use the protected shared source and the
-target’s scoped read credential. Substitute the actual repository, PR number and merge
-commit shown on that PR, then retain the verified JSON with the proposal record.
+For historical native merges, the read-only observer reconciles an existing receipt
+with the actual PR and merge commit.
 
 ```bash
 python3 -I -B actions/native-auto-merge/observe.py OWNER/REPO PR_NUMBER MERGE_COMMIT
 ```
 
-A missing receipt or a disagreement between the PR, parent commits, reviewed tree
-and recorded merger leaves delivery unverified. Use the security-source observer
-for a Dependabot security PR.
+### Emergency route to main
+
+Use this procedure for a production emergency on any adopted direct or staged route.
+Alpha creates the human-only hotfix ruleset and both `dev` twins in one GitHub session, independently of when PR #149 merges.
+Target `refs/heads/hotfix/**/*` and `refs/heads/revert/**/*` across all repositories for the hotfix ruleset.
+Enable **Restrict creations** and **Restrict updates**. Grant **Always allow** only to
+`@ForgingAlpha/human-approvers`. Verify the ruleset is active for both single-level and nested
+branch names before using the route. It grants no bypass on `main`.
+
+Check the effective rules for the target with `GET /repos/ForgingAlpha/<repo>/rules/branches/main`.
+Inspect `parameters.require_last_push_approval` on every `pull_request` rule, including inherited rules.
+For Leo's approval alone to count after he pushes the branch,
+**Require approval of the most recent reviewable push** must be off in every applicable ruleset.
+If it is on, another eligible human must
+approve the latest push, even when the App opens the PR. To use the single-approver procedure,
+Leo must turn off that option in each enforcing ruleset and verify the effective rules again.
+Keep exact-head team approval and the other `main` protections in force. On December 10, 2026,
+the App saw this option on in `main-quality-github` (`25796088`) on `.github/main` and off on
+all four repositories assigned a direct release route.
+
+1. On sites that deploy every push to `main` through Cloudflare Workers Builds, Leo rolls back
+   the deployment first. Merge the revert or hotfix before anything else lands on `main`.
+2. Leo declares the emergency by pushing one small fix or revert to a same-repository
+   `hotfix/<slug>` or `revert/<slug>` branch. For a revert, use the slash form. GitHub's
+   **Revert** button creates `revert-<n>-<branch>`, which the emergency check rejects.
+   The `forgingalpha-agent-credential` GitHub App opens the PR from Leo's branch to `main`.
+   Leo reviews the exact head and personally merges with team approval, strict current-base `CI`,
+   CodeQL, Copilot review, resolved threads and a merge commit. Agents never push to `main`.
+3. Immediately after the merge, the App cuts `backmerge/<slug>` from current `dev`, applies only the
+   reviewed fix or revert (for example, `git cherry-pick -m 1 <emergency-merge-sha>`), and opens a catch-up PR to `dev`.
+   Resolve any conflicts on that branch and verify the PR diff contains only the emergency change.
+   Land the catch-up PR before the next promotion.
 
 ## Shared Checks, Main Source And Recovery
 
@@ -220,6 +152,7 @@ for a Dependabot security PR.
 
 ## Security Classification And Projection
 
+- Check the repository default and the adopted release route. On a dev-first route with a `main` default, verify the fix lands in `dev` before promotion and the original Dependabot PR stays unmerged. With a `dev` default, verify the deployed dependency version after promotion even if the alert has closed. For an urgent fix, verify Leo's emergency merge and the catch-up PR into `dev` under REQ-027.
 - Resolve the protected security source target under REQ-013 and qualify its
   actual caller, proof and observation path before enrollment. The governing
   direct-main path does not establish an implemented or qualified direct-source
@@ -237,16 +170,19 @@ for a Dependabot security PR.
   writing. Serialize by repository and source head without cancellation.
   Require classification before the protected source merge; an identical retry
   preserves its completion time and cannot manufacture pre-merge evidence.
-- The source merge must have ordered parents `[classified base, head]`
-  and the classified head tree. Record the actual merge actor and time. A native
-  source merge additionally needs a qualified arming identity and the designated
-  human’s effective review of that PR and exact head. Classification and required exact-head
-  CI/CodeQL precede that merge. Later unrelated `dev` movement is allowed for a
-  separate-dev source.
+- Before Leo merges a Dependabot security source PR, verify classification, passing CI and
+  successful trusted aggregate CodeQL on the exact source head. Accept a neutral CodeQL
+  result only when classification proves a lockfile-only patch and the trusted check's output
+  and sole PR pointer match the specified no-configurations-found condition. [REQ-013](../README.md#req-013---immediate-security-updates)
+- For a `dev` source, verify designated human review of the exact head before Leo personally
+  merges the PR. On a main-only route, Leo reviews and merges the `main` source. Verify the source merge has ordered
+  parents `[classified base, head]` and the classified head tree. Record the actual merge actor
+  and time. Later unrelated `dev` movement is allowed for a separate-dev source.
 
 ### Separate-dev source and production projection
 
-These additional steps apply only when the classified source merges into dev.
+These additional steps apply only when the classified source merges into dev. The current legacy
+projection observer recognizes a human source merge or a qualified historical native merge.
 
 - Enroll `security-patch-projection` with only the nonpersistent-branch, check and
   draft-PR writes it needs. Serialize by repository, target and lock path.
@@ -270,7 +206,7 @@ These additional steps apply only when the classified source merges into dev.
 
 ### Direct-main source observation
 
-- An eligible default-main security source is the production proposal; require
+- On a main-only route, the eligible default-main security source is the production proposal. Verify
   its source classification, exact-patch proof, strict current-base CI/CodeQL,
   exact human approval and an attributed source merge under REQ-024. Do not create a second source merge,
   projection PR or projection attestation.
@@ -292,17 +228,113 @@ These additional steps apply only when the classified source merges into dev.
 
 ## Dependency Proposal Enrollment
 
+**Organization-wide Renovate setup.** Reconcile every non-archived ForgingAlpha repository with the Mend installation on **All repositories**, including forks, new repositories, transfers and unarchives. Investigate every missing or silent job. Dependency CI accepts a non-fork on the inherited weekly policy without a root `renovate.json`.
+
+1. Publish the [inherited configuration](../templates/renovate/org-inherited-config.json) on the default branch of `ForgingAlpha/renovate-config` as `org-inherited-config.json`. The template extends the shared weekly preset and sets `onboarding: false` and `requireConfig: "optional"`. [Mend inherited config](https://docs.renovatebot.com/mend-hosted/hosted-apps-config/#inherited-config) · [Renovate configuration modes](https://docs.renovatebot.com/self-hosted-configuration/#requireconfig)
+2. At the organization level, enable **Automated PRs** and **Disable Repo-level Override**. Turn off **Silent mode**, **Require config file** and **Create onboarding PRs**. Verify effective settings on existing repositories. [Mend portal configuration](https://docs.mend.io/integrations/latest/configure-github-cloud-for-sca)
+3. Verify a hosted run on a non-fork without a local config. Confirm Mend loaded the weekly preset, processed the default branch interactively and kept automerge off. Verify an active fork with `"forkProcessing": "enabled"` in root `renovate.json` and verify a qualified `renovate-dev` repository separately. Check new repositories against the same policy even when they have no dependencies yet. [Mend fork processing](https://docs.renovatebot.com/mend-hosted/hosted-apps-config/#fork-processing)
+
+**One-time organization ruleset cutover (Leo).**
+
+1. Turn off `allow_auto_merge` in every repository where it is enabled, including main-only
+   repositories. Reconcile armed native auto-merge requests, read back each setting and keep
+   merge queues disabled. As an organization admin, export originals `25795345` and `25795380`
+   with `GET /orgs/ForgingAlpha/rulesets/{ruleset_id}`. Keep the full `bypass_actors` array in each export.
+   Check that the `OrganizationAdmin` row is `pull_request` on `25795345` and `exempt` on `25795380`.
+   Save effective rules on one repository with `dev` and one without it, including existing
+   `main` and `staging` branches.
+2. Create the active organization branch ruleset `renovate-branch-integrity` for all
+   repositories (`~ALL`, no exclusions) and only `refs/heads/renovate/**/*`. Restrict
+   creations and updates. Grant **Always allow** only to Mend Renovate (Integration `2740`)
+   and organization admins. Record its ID and verify coverage on single-level and nested branches.
+3. Control-plane PR #618 has merged with the amendments to ASR-AUTH-005 and ASR-AUTH-006.
+4. In one GitHub session, Alpha creates the [human-only hotfix ruleset](#emergency-route-to-main) and the two `dev` twins.
+   Both active `dev` rulesets target all repositories (`~ALL`) and
+   only `refs/heads/dev`, with both exclusion lists empty. Copy the complete pull request
+   rule from `25795345` into `dev-human-review` and the update restriction from `25795380`
+   into `dev-update-authority`. Configure the complete bypass lists as follows.
+
+   | Actor type | Actor ID | `dev-human-review` | `dev-update-authority` |
+   | --- | --- | --- | --- |
+   | `OrganizationAdmin` | `null` | `pull_request` | `exempt` |
+   | `Integration` (Mend Renovate) | `2740` | `pull_request` | `pull_request` |
+   | `Integration` (Dependabot) | `29110` | `pull_request` | `pull_request` |
+
+5. Export each twin with the same admin API request. From the reviewed #149 checkout, use jq 1.7 or later to run
+   `jq -es -f actions/ci-org-baseline/scripts/compare_dev_ruleset.jq ORIGINAL.json TWIN.json`
+   on each pair. Both comparisons must return `true`. They check the name, target, enforcement,
+   complete selectors, rules and all three actor tuples. Record both IDs and exports.
+   A read-only API response can omit actors.
+6. Verify overlap on both samples. On the repository with `dev`, verify both originals
+   and both twins apply to `dev`, with team `20299307` required for all files. On the other
+   repository, neither twin may apply to an existing branch. Compare existing `main` and
+   `staging` protections with the exports and check selectors for absent branches.
+   On every existing `dev` branch, check that rules independent of the twins require thread resolution
+   and CI (`18680561`). Verify neither App can bypass these controls, scanning or deletion and force-push
+   protection (`14931744`). Before enabling Renovate merges, also verify strict CI, the required workflow
+   and merge commits (`29025418` where applicable).
+7. Record one passing required `verify-team-review` run on
+   an `alpha-platform` PR targeting `dev` under ruleset `28114805`, using the merged verifier.
+   Keep the originals on `dev` throughout the pilot. The pre-#149 verifier requires `25795345`
+   and the merged verifier requires the new review twin.
+8. After that run passes, confirm the independent controls in step 6 still cover every existing `dev`
+   branch, then remove only `refs/heads/dev` from `25795345` and `25795380`.
+   Repeat the effective-rule checks. Confirm the twins supply review and update authority on
+   `dev` and the originals retain the saved rules and actors on `main` and `staging`.
+
+To roll back, restore both originals from the exports and verify overlap. Retire the twins
+only once the verifier on `main` and its callers support `25795345` alone on `dev` again.
+Verify the restored effective rules.
+
+**Per-repository preset and merge checks.**
+
+- When an active repository with protected default branch `dev` adopts `renovate-dev`, use the one-line
+  root wrapper `{ "extends": ["local>ForgingAlpha/.github:renovate-dev"] }`.
+  Before enrollment, verify that workflows defined on `dev`, including default-branch event handlers,
+  cannot read deployment or production secrets and that production environments are restricted to `main`.
+  Keep any runtime profile assignment in `.github/update-policy.json` and verify its
+  ordinary base is `dev`. Both coverage and ownership require this default for the dev wrapper.
+  Remove `.github/dependabot.yml` or `.github/dependabot.yaml` if present. In repository settings,
+  keep the dependency graph and alerts enabled. Keep Dependabot security updates enabled until a hosted run shows Renovate
+  opening a lockfile-only PR for a transitive npm alert. Verify Mend can read the alerts
+  and opens a security PR without a release age.
+- Confirm `allow_auto_merge` is off in repository settings and merge commits are available.
+  Main-only shared repositories stay on the weekly policy.
+- On an adopted direct or staged route, have Leo push a same-repository `hotfix/check-<date>`
+  branch and have the App open the test PR from that branch into `main`. Record the passing CI merge-flow
+  step and close the PR unmerged. Check that `revert/<slug>` uses the same route
+  and that `backmerge/<slug>` starts from current `dev` and carries only the reviewed fix back into `dev`.
+- Before enabling merges, reconcile any manual or agent commits on existing Renovate branches.
+  Verify `renovate-branch-integrity` permits only Renovate and organization
+  admins to create or update refs matching `refs/heads/renovate/**/*`. Resolve a broken bump through a
+  separate human-reviewed fix PR into `dev`, then let Renovate rebase. Check a
+  Renovate-authored PR from its guarded branch can merge only as a merge commit
+  on a current base with resolved threads, green `CI` and every required workflow.
+  Confirm no bypass on quality, scanning or branch-safety rules.
+- Verify Tuesday batch creation and that each eligible major automerges into `dev` in a separate PR after 30 days. Check that
+  GitHub Actions minor and patch updates automerge after 3 days. Confirm each GitHub Actions
+  `pin`, `pinDigest` or `digest` update opens in a separate PR without a release-age wait
+  and awaits human review, including SHA changes caused by a moving `# v4` tag.
+  Check that each package replacement also opens a separate PR for human review.
+  Open dev PRs may rebase after the window.
+  Revalidate the release batch if a Renovate merge advances `dev` during a hold. To freeze
+  production, hold the promotion PR for the adopted release route. Review the dependency changes
+  on each required promotion PR. On direct-release sites, verify CodeQL, Copilot review and the
+  release browser matrix on the `dev` to `main` PR. Renovate PRs into `dev` for routine updates
+  and `vulnerabilityAlerts` security fixes defer required CodeQL until that promotion. For each
+  Dependabot security PR into `dev`, including during updater overlap, verify the REQ-013 CodeQL
+  result on its exact source head before Leo merges it. Workers Builds deploys only `main`.
+
+For repositories on the weekly policy, verify the following.
+
 - Confirm the ordinary updater target against REQ-027, the current default/update
   coupling and the separate security target. Reconcile conflicts through the
   owning qualified transition; this checklist chooses no new default branch.
   Confirm required exact human review and protected merge gates. Verify that the
   organization's Mend Renovate App installation can access the repository.
-- Review the Mend onboarding PR against the observed default branch. Check the
-  root `renovate.json` against the [minimal consumer example](../README.md#dependency-and-security-flow).
-  Confirm enrollment through the reviewed config and check which managers Mend
-  discovers. An organization `renovate-config`
-  repository with a `default.json` can take precedence during discovery. Verify
-  which preset Mend actually selected. Existing consumers may retain the
+- Check the hosted job's resolved preset, managers and default branch. If a root wrapper is present,
+  check it against the [consumer examples](../README.md#dependency-and-security-flow).
+  Existing consumers may retain the
   `renovate-weekly` alias, an explicit matching base, and reviewed package splits.
   Keep the local update-policy file for an assigned runtime profile. Reconcile
   existing updater PRs at cutover so each dependency has one ordinary updater.
@@ -316,19 +348,19 @@ These additional steps apply only when the classified source merges into dev.
   Review the batch after 06:00. Merging earlier can lead to a second batch PR.
   Check that majors and initial pins stay outside the group. Confirm proposal
   limits, runtime and first-party Action exclusions, and disabled Renovate
-  `automerge` and `platformAutomerge`. Qualify a protected native merge request
-  separately under REQ-024.
-- For each new maintained repository at setup and each existing repository at
-  cutover, verify in GitHub that the dependency graph, Dependabot alerts and
-  security updates are enabled. Confirm required CI detects exactly one update
-  owner for every dependency surface. An organization security
+  `automerge` and `platformAutomerge`.
+- At setup and cutover, verify the dependency graph and Dependabot alerts are
+  enabled. For `renovate-dev`, verify both Dependabot filenames are absent. Keep Dependabot security updates
+  enabled in repository settings until the [hosted pilot meets REQ-013](../README.md#req-013---immediate-security-updates).
+  Confirm required CI detects exactly one update owner for every dependency surface.
+- Outside `renovate-dev`, verify that Dependabot security updates are enabled. An organization security
   configuration can apply these settings to selected existing repositories.
   Setting a default for newly created repositories is a separate administrator
   decision. Check supported manifests on the protected default branch, the
   security PR target and the production route. Each local Dependabot block
   must set `open-pull-requests-limit: 0` and omit `target-branch`. Verify
   coverage for each ecosystem and directory, including documented exceptions.
-- When a new repository gains a package, image or externally versioned Action,
+- Outside `renovate-dev`, when a new repository gains a package, image or externally versioned Action,
   use the [enrollment templates](../templates/dependabot/README.md) to configure its ecosystems and manifest paths.
 - Runtime profile enrollment validates the exact central assignment and locked
   consumer projection. Do not claim automatic runtime projection writes until

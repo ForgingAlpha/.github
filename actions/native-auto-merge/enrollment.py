@@ -44,7 +44,7 @@ def matches_ordinary_path(policy, path):
             or parts[0] in ("actions", "system", "workflow-templates")
             or parts[-1] in ("global.md", "agents.md", "claude.md", "project.md", "codeowners",
                              "readme.md", "renovate.json", "renovate-config.json", "renovate-weekly.json",
-                             "governing-source-bindings.json")):
+                             "renovate-dev.json", "governing-source-bindings.json")):
         return False
     return any(path == item or item.endswith("/**") and path.startswith(item[:-2])
                for item in policy["ordinary_paths"])

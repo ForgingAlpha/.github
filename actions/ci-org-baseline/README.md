@@ -146,8 +146,9 @@ Use this route for a previously unenrolled private shared-tooling repository
 whose owner selected a main-only release route. Verify the open task PR, its
 head, the immutable repository ID, the protected `main` seed and the required
 human team. The seed must be the sole parentless commit and contain only a
-regular `README.md`. The candidate must contain exactly four regular files:
+regular `README.md`. The candidate must contain these four regular governing files:
 `README.md`, `docs/governing-source-bindings.json`, `AGENTS.md` and `CLAUDE.md`.
+A documentation fork must also contain a regular root `renovate.json` holding only `{"forkProcessing":"enabled"}`. No other paths are admitted.
 
 From the trusted shared source revision, compute the registration locally using
 the verified GitHub IDs and full commit SHAs.
@@ -265,9 +266,11 @@ The common job runs the following once, before product jobs, with exact head/bas
 1. Identity, enrollment, complete tracked inventory, producer-conflict and applicable
    runtime data validation. Rust workspace metadata verification is a
    mandatory static-job obligation after admitted setup; no Cargo runs in admission.
-2. Schema-2 declared release-route admission below, with its separate exact security
-   projection carveout; no changed event is passed to that guard. Bootstrap remains
-   unchanged. Use the shared release decision on the trusted product declaration.
+2. Use the trusted product declaration and the shared release decision below for
+   schema-2 application admission, including the emergency route to main on direct and staged releases and the
+   exact security-projection exception. Pass the original event to the guard.
+   Documentation-bootstrap entries require
+   ordinary admission and reject both exceptions.
 3. Full source-truth policy script; full CODEOWNERS script for `codeowners`, or fresh
    complete effective-team rules for a qualified-team record. Team membership/bypass
    qualification remains external; a matching ID does not prove it.
@@ -281,8 +284,11 @@ The common job runs the following once, before product jobs, with exact head/bas
 5. Full workflow/composite inventory: actionlint and check_workflows.py always run for
    application profiles, including Markdown-only changes. Existing reviewed exceptions
    retain their owned validation; they cannot skip this complete check.
-6. Existing Dependabot coverage and complete update-ownership validation. Missing
-   required update policy or owner fails.
+6. Validate dependency coverage and update ownership. Non-forks inherit weekly policy without a local Renovate file.
+   Active forks require `"forkProcessing": "enabled"`. The weekly policy requires a zero-limit
+   Dependabot inventory for detected surfaces. Explicit weekly presets always require the inventory.
+   With `renovate-dev`, reject either Dependabot filename and keep security updates enabled in
+   repository settings. Any explicit update policy must match the default branch.
 7. Pinned dependency-review Action with low severity and existing license policy and
    exact-artifact evidence validation. Add the scoped `workspace` input at
    ci-dependency-review/action.yml, defaulting to the existing github.workspace.
@@ -330,6 +336,12 @@ admission and without secrets. They are not trusted policy assertions.
 
 ## Existing tool literal custody
 
+The dev preset enables GitHub vulnerability-alert PRs and PR-based automerge only
+into `dev`. GitHub Actions minor and patch updates automerge
+after 3 days and majors after 30 days. Each GitHub Actions digest pin or refresh opens
+without a release-age wait in a separate PR and requires human review. Each package
+replacement also needs a separate human-reviewed PR. `updateNotScheduled` keeps
+open PRs rebased outside the weekly window.
 The approved Renovate presets contain no custom manager. The update-ownership
 validator rejects unapproved manager configuration. There are
 no literal-manager file patterns to relocate. Keep existing actionlint version/checksum,
@@ -411,12 +423,17 @@ its release additionally requires the owner's bound snapshot and active claim.
 Keep staging admission closed until that proof is qualified. Nonpersistent
 tasks can target dev in advance of launch. See [Uniform proposal targets](../../README.md#uniform-proposal-targets).
 
-The existing `security_patch.py verify-ci-admission` remains a separate exact
-machine-attested security-projection exception for main. It is not evidence of an
-ordinary staged promotion. For a same-repository non-ordinary main head, acceptance
-requires the unchanged verifier's complete proof; an unavailable verifier, permission
-or mismatched attestation fails. A staged dev-to-main ordinary shortcut does not fall
-through to an exemption based on branch name or CI success. No broadened security
+Every adopted direct or staged route supports emergency PRs under REQ-027. Admission and
+finalization verify the open same-repository PR, its `hotfix/<slug>` or `revert/<slug>` head,
+both refs and commits, and the current protected `main` tip. The branch ruleset limits creation
+and updates to human-approvers. Leo pushes the branch, the App opens the PR and Leo reviews
+the exact head and personally merges. [Emergency route to main](../../docs/operator-checklist.md#emergency-route-to-main)
+
+All other same-repository nonpersistent heads into `main` on direct and staged routes require the complete
+machine-attested proof from `security_patch.py verify-ci-admission`. If the verifier,
+its permissions or the matching attestation is missing, admission fails. A staged
+dev-to-main ordinary shortcut does not fall through to an exemption based on
+branch name or CI success. No broadened security
 policy, new credentials, security enrollment or migration is introduced. Consumers
 whose security pipeline is bound to local CI remain excluded from central-product
 activation even though this admission carveout is preserved in source.
@@ -648,8 +665,16 @@ records the event's before/after commits. A moved subject or unavailable
 metadata fails the job. GitHub supplies the defining reusable workflow SHA
 separately from the caller revision. [Actions job context](https://docs.github.com/en/actions/reference/workflows-and-actions/contexts#job-context)
 
-The active organization rule `25795345` must require stale-review dismissal,
-at least one approval, and at least one approval from team `20299307` using
+On `main` and `staging` the verifier requires organization rule `25795345`.
+On `dev` it requires one active ForgingAlpha branch ruleset named `dev-human-review`.
+During cutover the original may also apply. The verifier checks both team rules during
+overlap and records their IDs. The new ruleset's `ref_name` must include only
+`refs/heads/dev` with no exclusions. The only other accepted condition is
+`repository_name`, which must include only `~ALL` with no exclusions when present.
+GitHub can omit the repository selector from repository-level responses. Leo verifies
+all-repositories coverage in the organization ruleset settings at cutover. Each accepted
+rule must require stale-review dismissal, at least one approval from the PR
+review rule, and at least one approval from team `20299307` using
 the canonical file list `["*"]`. Later exclusions can remove paths from a
 wildcard match. GitHub serves active rules through its metadata-read endpoint.
 [Effective branch rules](https://docs.github.com/en/rest/repos/rules#get-rules-for-a-branch) · [Required reviewers](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets#required-reviewers)
@@ -657,7 +682,14 @@ wildcard match. GitHub serves active rules through its metadata-read endpoint.
 A passing job records the readable rule and revision. Before relying on it for
 a cutover, the protection operator must verify the designated team's human
 membership, eligibility and Write grant, bypass settings, and effective coverage
-of all paths. The operator must also qualify the exact hosted caller, event,
+of all paths. When `dev-human-review` exposes its bypass list, the verifier requires one
+`OrganizationAdmin` with a null ID, Mend Renovate (`Integration` `2740`) and Dependabot
+(`Integration` `29110`), all in `pull_request` mode. A read-only response can omit the
+list. At cutover Leo compares both full organization exports. The update-only twin has the
+same two PR-only Apps and its `OrganizationAdmin` row must be `exempt`.
+[Operator checklist](../../docs/operator-checklist.md#dependency-proposal-enrollment)
+
+The operator must also qualify the exact hosted caller, event,
 revision and emitting App and prove a proposed change cannot skip or replace the
 required check. Keep existing repository CI and CODEOWNERS checks until that
 target has hosted valid-pass and invalid-block evidence.

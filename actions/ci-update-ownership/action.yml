@@ -1,5 +1,5 @@
 name: CI Update Ownership
-description: Validate Renovate normal-update ownership and security-only Dependabot configuration.
+description: Validate inherited or explicit Renovate policy. Reject Dependabot configuration with renovate-dev and enforce zero normal PR capacity for weekly inventories.
 
 runs:
   using: composite

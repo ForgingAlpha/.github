@@ -9,6 +9,7 @@ import sys
 
 ACTION = Path(__file__).resolve().parents[1]
 PERSISTENT = {"dev", "staging", "main"}
+HOTFIX_REF = re.compile(r"(?:hotfix|revert)/[A-Za-z0-9._-]+(?:/[A-Za-z0-9._-]+)*")
 ROUTES = {"direct", "development", "staged", "main-only"}
 SOURCE_REPOSITORY = "ForgingAlpha/.github"
 SOURCE_ID = 1137664016
@@ -33,6 +34,11 @@ def assigned_route(repository_id):
     return assignments[repository_id]
 
 
+def admission(repository_id, base, head, same_repository):
+    route = assigned_route(repository_id)
+    return route, operation(route, base, head, same_repository)
+
+
 def operation(route, base, head, same_repository):
     require(route in ROUTES and base in PERSISTENT, "unknown release route or target")
     if route == "main-only":
@@ -41,6 +47,8 @@ def operation(route, base, head, same_repository):
     if base == "dev":
         require(head not in PERSISTENT, "development requires a nonpersistent task branch")
         return "task"
+    require(base != "main" or not head.startswith("dependabot/"),
+            "Dependabot PR targets main on a dev-first route. Apply the fix in a PR against dev.")
     require(route != "development", "production route has not been activated for this repository")
     if route == "staged" and base == "staging":
         require(same_repository and head not in PERSISTENT, "staging requires a release-owner promotion task")
@@ -51,6 +59,8 @@ def operation(route, base, head, same_repository):
         return "promotion"
     require(base == "main" and head not in PERSISTENT and same_repository,
             "source and target branches do not follow the assigned release route")
+    if HOTFIX_REF.fullmatch(head):
+        return "hotfix"
     return "verify-projection"
 
 
@@ -93,8 +103,7 @@ def main():
             "head repository name and ID disagree")
     require(subprocess.run(["git", "check-ref-format", "refs/heads/" + head], check=False).returncode == 0,
             "invalid PR head ref")
-    route = assigned_route(repo_id)
-    action = operation(route, base, head, (head_repo, head_id) == (repo, repo_id))
+    route, action = admission(repo_id, base, head, (head_repo, head_id) == (repo, repo_id))
     if action != "task":
         subjects = (("head", head_repo, head_id, head, env["HEAD_SHA"]),
                     ("base", base_repo, base_id, base, env["BASE_SHA"]))
@@ -108,6 +117,7 @@ def main():
         if action in {"promotion", "snapshot"}:
             source_branch = "dev" if action == "snapshot" else head
             verify_tip(github(f"repos/{repo}/branches/{source_branch}"), source_branch, env["HEAD_SHA"])
+        if action in {"promotion", "snapshot", "hotfix"}:
             verify_tip(github(f"repos/{repo}/branches/{base}"), base, env["BASE_SHA"])
         if route == "staged" and action in {"promotion", "snapshot"}:
             require_release_claim()

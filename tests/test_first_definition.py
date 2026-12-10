@@ -24,7 +24,7 @@ class FirstDefinition(Fixture):
     def __init__(self, root):
         self.root = root
         root.mkdir()
-        self.repo = {"id": 123, "full_name": "ForgingAlpha/example-definition", "private": True,
+        self.repo = {"id": 123, "full_name": "ForgingAlpha/example-definition", "private": True, "fork": False,
                      "html_url": "https://github.com/ForgingAlpha/example-definition"}
         self.git("init", "-q", "-b", self.branch)
         self.git("remote", "add", "origin", self.repo["html_url"])

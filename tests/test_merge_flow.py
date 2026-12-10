@@ -7,6 +7,7 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+from unittest.mock import patch
 
 import yaml
 
@@ -70,7 +71,8 @@ print(json.dumps(result))
         live = {side: {"repo": {"full_name": name, "id": int(rid)}, "ref": ref, "sha": sha}
                 for side, name, rid, ref, sha in (("base", repo, repo_id, target, BASE),
                                                    ("head", source, source_id, head, HEAD))}
-        live.update(state="open", number=7)
+        live.update(state="open", number=7, user={"login": "forgingalpha-agent-credential[bot]", "type": "Bot",
+                                                  "id": 301467149})
         prefix = "repos/" + repo
         rows = {f"{prefix}/pulls/7": live}
         for ref, sha in ((target, BASE), (head, HEAD), ("dev", HEAD)):
@@ -122,12 +124,76 @@ print(json.dumps(result))
         self.expect(False, source="contributor/site", source_id=CONSUMER_ID)
         self.expect(False, source=SITE, source_id="22")
 
+    def test_hotfix_binds_open_pr_and_protected_main_for_any_author(self):
+        pr = f"repos/{SITE}/pulls/7"
+        main = f"repos/{SITE}/branches/main"
+        for route in ("direct", "staged"):
+            for head in ("hotfix/x", "revert/x", "hotfix/INC-42/v1.2_fix"):
+                with self.subTest(route=route, head=head):
+                    self.assertEqual(self.expect(True, route=route, head=head), [])
+                    self.assertEqual((self.root / "queries").read_text().splitlines(), [pr, main])
+            for change in (lambda rows: rows[pr].pop("user"),
+                           lambda rows: rows[pr].update(user={"login": "human", "type": "User", "id": 42})):
+                with self.subTest(route=route, change=change):
+                    self.assertEqual(self.expect(True, route=route, head="hotfix/x", mutate=change), [])
+            for change in (lambda rows: rows[pr]["head"].update(sha=BASE),
+                           lambda rows: rows[pr]["head"].update(ref="other"),
+                           lambda rows: rows[pr]["head"]["repo"].update(id=42),
+                           lambda rows: rows[pr].update(state="closed"),
+                           lambda rows: rows[main]["commit"].update(sha=HEAD),
+                           lambda rows: rows[main].update(protected=False)):
+                with self.subTest(route=route, change=change):
+                    self.expect(False, route=route, head="hotfix/x", mutate=change)
+            self.expect(False, route=route, head="hotfix/x", source="fork/site", source_id="45", verifier=0)
+
+    def test_hotfix_names_and_development_targets(self):
+        for route in ("direct", "staged"):
+            with self.subTest(route=route, target="staging"):
+                self.assertEqual(self.expect(False, route=route, target="staging", head="hotfix/x", verifier=0), [])
+            with self.assertRaisesRegex(ValueError, "assigned release route"):
+                GUARD.operation(route, "main", "main", True)
+            for head in ("feature/x", "hotfix", "hotfix/", "revert//x", "hotfix/x/", "Hotfix/x", "revert/x+y"):
+                with self.subTest(route=route, head=head):
+                    self.assertEqual(GUARD.operation(route, "main", head, True), "verify-projection")
+        for route in ("direct", "staged", "development"):
+            for head in ("hotfix/x", "backmerge/x"):
+                self.assertEqual(GUARD.operation(route, "dev", head, True), "task")
+            with self.assertRaisesRegex(ValueError, "nonpersistent"):
+                GUARD.operation(route, "dev", "main", True)
+        with self.assertRaisesRegex(ValueError, "production route has not been activated"):
+            GUARD.operation("development", "main", "hotfix/x", True)
+        self.assertEqual(GUARD.operation("main-only", "main", "hotfix/x", True), "task")
+
+    def test_native_dependabot_pr_follows_the_adopted_route(self):
+        head = "dependabot/npm_and_yarn/example-2"
+        for route in ("development", "direct", "staged"):
+            with self.subTest(route=route):
+                result, proof = self.run_action(route=route, target="main", head=head, verifier=0)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("Apply the fix in a PR against dev", result.stderr)
+                self.assertEqual(proof, [])
+                self.expect(True, route=route, target="dev", head=head)
+        self.expect(True, route="main-only", target="main", head=head)
+
     def test_security_projection_uses_exact_existing_verifier(self):
         expected = ["verify-ci-admission", "--repository", SITE, "--pull-request", "7", "--target-branch", "main"]
         for route in ("direct", "staged"):
-            self.assertEqual(self.expect(True, route=route, head="task", verifier=0), expected)
-            self.assertEqual(self.expect(False, route=route, head="task", verifier=1), expected)
+            for head in ("task", "hotfix", "revert-3-site"):
+                with self.subTest(route=route, head=head):
+                    self.assertEqual(self.expect(True, route=route, head=head, verifier=0), expected)
+                    self.assertEqual(self.expect(False, route=route, head=head, verifier=1), expected)
         self.assertFalse(self.expect(False, target="staging", head="task", verifier=0))
+
+    def test_emergency_admission_uses_the_adopted_release_route(self):
+        catalog = {"main-only": [1], "development": [2], "direct": [3, 4], "staged": [5]}
+        route_file = self.action / "routes.json"
+        route_file.write_text(json.dumps(catalog))
+        with patch.object(GUARD, "ACTION", self.action):
+            for identity in (3, 4, 5):
+                with self.subTest(identity=identity):
+                    self.assertEqual(GUARD.admission(identity, "main", "revert/site", True)[1], "hotfix")
+            with self.assertRaisesRegex(ValueError, "no reviewed release-route assignment"):
+                GUARD.admission(99, "main", "revert/site", True)
 
     def test_main_only_source_identity_and_branch(self):
         subject = dict(route="main-only", repo="ForgingAlpha/.github", repo_id=SOURCE_ID)
@@ -146,6 +212,8 @@ print(json.dumps(result))
             self.assertFalse((self.root / "SENTINEL").exists())
 
     def test_published_assignments_and_dispatch(self):
+        self.assertEqual(set(json.loads((ACTION / "routes.json").read_bytes())),
+                         {"main-only", "development", "direct", "staged"})
         self.assertEqual(GUARD.assigned_route(1137664016), "main-only")
         self.assertEqual(GUARD.assigned_route(960093720), "direct")
         for identity in (1459389966, 1459393022):

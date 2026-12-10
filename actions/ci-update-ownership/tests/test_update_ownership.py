@@ -66,12 +66,22 @@ class UpdateOwnershipTest(unittest.TestCase):
         self.assertNotIn("if", commands[0])
         self.assertNotIn("continue-on-error", commands[0])
         self.assertIn("--weekly-preset renovate-weekly.json", commands[0]["run"])
+        self.assertIn("--dev-preset renovate-dev.json", commands[0]["run"])
         valid = subprocess.run(["bash", "-c", commands[0]["run"]], cwd=ROOT, capture_output=True, text=True)
         self.assertEqual(valid.returncode, 0, valid.stderr)
         with tempfile.TemporaryDirectory() as directory:
             missing = subprocess.run([sys.executable, str(SCRIPT), "--central-preset", str(PRESET),
                                       "--weekly-preset", str(Path(directory) / "missing.json")], capture_output=True)
             self.assertNotEqual(missing.returncode, 0)
+
+    def test_mend_inherited_config_runs_weekly_without_onboarding(self):
+        config = update_ownership.load_json(ROOT / "templates/renovate/org-inherited-config.json")
+        self.assertEqual(config, {
+            "$schema": "https://docs.renovatebot.com/renovate-inherited-schema.json",
+            "extends": [update_ownership.CENTRAL_PRESET],
+            "onboarding": False,
+            "requireConfig": "optional",
+        })
 
     def test_weekly_alias_has_one_direction_and_no_overrides(self):
         alias = update_ownership.load_json(ROOT / "renovate-weekly.json")
@@ -129,7 +139,122 @@ class UpdateOwnershipTest(unittest.TestCase):
         result = self.run_owned_action(ROOT)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
-    def test_native_and_existing_wrappers_follow_the_hosted_default(self):
+    def test_dev_preset_exact_policy(self):
+        dev = update_ownership.load_json(ROOT / "renovate-dev.json")
+        update_ownership.validate_dev_preset(dev)
+        rules = dev["packageRules"]
+        self.assertEqual(rules[2]["matchUpdateTypes"], ["minor", "patch"])
+        for changes in ({"automerge": True}, {"platformAutomerge": True}, {"osvVulnerabilityAlerts": True},
+                        {"extends": [update_ownership.WEEKLY_PRESET]}, {"baseBranchPatterns": ["main", "dev"]},
+                        {"vulnerabilityAlerts": {"enabled": 1}}, {"description": None}, {"extra": True},
+                        {"ignorePaths": dev["ignorePaths"] + ["**/tests/**"]}, {"ignorePaths": []},
+                        {"packageRules": rules[1:]}, {"packageRules": rules[::-1]},
+                        {"packageRules": rules[:-1]}, {"packageRules": [rules[-1], *rules[:-1]]}):
+            with self.subTest(changes=changes), self.assertRaises(update_ownership.OwnershipError):
+                update_ownership.validate_dev_preset(dict(dev, **changes))
+        for index, changes in ((0, {"enabled": 0}), (0, {"automerge": True}), (1, {"matchBaseBranches": ["main"]}),
+                               (1, {"automergeType": "branch"}), (1, {"platformAutomerge": False}),
+                               (1, {"automergeStrategy": "squash"}), (1, {"automerge": 1}),
+                               (1, {"updateNotScheduled": False}), (1, {"description": {}}),
+                               (2, {"matchManagers": ["npm"]}), (2, {"matchDatasources": ["github-tags"]}),
+                               (2, {"matchDepTypes": ["action"]}), (2, {"matchDepTypes": ["workflow"]}),
+                               (2, {"matchDepTypes": ["action", "workflow", "docker"]}),
+                               (2, {"matchUpdateTypes": rules[2]["matchUpdateTypes"] + ["major"]}),
+                               (2, {"matchUpdateTypes": ["minor", "patch", "pin"]}),
+                               (2, {"matchUpdateTypes": ["minor", "patch", "digest"]}),
+                               (2, {"matchUpdateTypes": ["minor", "patch", "pinDigest"]}),
+                               (2, {"minimumReleaseAge": "1 day"}), (3, {"matchUpdateTypes": ["minor"]}),
+                               (3, {"automerge": True}), (3, {"groupName": "weekly dependencies"}),
+                               (4, {"matchManagers": ["github-actions", "dockerfile"]}),
+                               (4, {"matchUpdateTypes": ["digest"]}), (4, {"matchUpdateTypes": ["pinDigest"]}),
+                               (4, {"matchUpdateTypes": ["digest", "pinDigest"]}),
+                               (4, {"enabled": False}), (4, {"automerge": True}), (4, {"groupName": "weekly dependencies"})):
+            changed = copy.deepcopy(dev)
+            changed["packageRules"][index].update(changes)
+            with self.subTest(changes=changes), self.assertRaises(update_ownership.OwnershipError):
+                update_ownership.validate_dev_preset(changed)
+
+    def test_dev_wrapper_rejects_repository_update_controls(self):
+        wrapper = {"extends": [update_ownership.DEV_PRESET]}
+        for extra in ({}, {"$schema": "url"}, {"forkProcessing": "enabled"}):
+            update_ownership.validate_renovate(dict(wrapper, **extra), "dev")
+        for extra in ({"baseBranchPatterns": ["dev"]}, {"packageRules": []}, {"enabled": False}, {"enabled": True}, {"enabled": 0},
+                      {"dependencyDashboardApproval": True}, {"dependencyDashboardApproval": False}, {"dependencyDashboardApproval": 1},
+                      {"prCreation": "approval"}, {"schedule": ["* * * * 1"]}, {"$schema": {}},
+                      {"vulnerabilityAlerts": {"enabled": False}}, {"automerge": False}):
+            with self.subTest(extra=extra), self.assertRaises(update_ownership.OwnershipError):
+                update_ownership.validate_renovate(dict(wrapper, **extra), "dev")
+        with self.assertRaisesRegex(update_ownership.OwnershipError, "default branch"):
+            update_ownership.validate_renovate(wrapper, "main")
+
+    def test_explicit_weekly_requires_security_only_inventory_and_dev_rejects_it(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / ".github").mkdir()
+            for preset in update_ownership.ORG_PRESETS:
+                (root / "renovate.json").write_text(json.dumps({"extends": [preset]}))
+                single = self.run_owned_action(root, "dev")
+                if preset == update_ownership.DEV_PRESET:
+                    self.assertEqual(single.returncode, 0, single.stderr)
+                    self.assertIn("Renovate owns normal updates", single.stdout)
+                else:
+                    self.assertNotEqual(single.returncode, 0)
+                    self.assertIn("requires a Dependabot", single.stderr)
+                for suffix in ("yml", "yaml"):
+                    inventory = root / (".github/dependabot." + suffix)
+                    inventory.write_text(yaml.safe_dump(self.dependabot))
+                    present = self.run_owned_action(root, "dev")
+                    if preset == update_ownership.DEV_PRESET:
+                        self.assertNotEqual(present.returncode, 0)
+                        self.assertIn(f"renovate-dev rejects .github/dependabot.{suffix}", present.stderr)
+                    else:
+                        self.assertEqual(present.returncode, 0, present.stderr)
+                        self.assertIn("Dependabot security only", present.stdout)
+                        inventory.write_text("version: 2")
+                        self.assertNotEqual(self.run_owned_action(root, "dev").returncode, 0)
+                    inventory.unlink()
+            (root / "renovate.json").write_text(json.dumps({"extends": [update_ownership.DEV_PRESET]}))
+            policy = root / ".github/update-policy.json"
+            policy.write_text(json.dumps(self.policy))
+            self.assertEqual(self.run_owned_action(root, "dev").returncode, 0)
+            policy.write_text(json.dumps(dict(self.policy, base_branch="main")))
+            self.assertNotEqual(self.run_owned_action(root, "dev").returncode, 0)
+
+    def test_github_must_be_a_regular_directory_before_reading_policy(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "renovate.json").write_text(json.dumps({"extends": [update_ownership.DEV_PRESET]}))
+            github = root / ".github"
+            for kind in ("dangling symlink", "directory symlink", "file"):
+                with self.subTest(kind=kind):
+                    github.unlink(missing_ok=True)
+                    if kind == "file":
+                        github.touch()
+                    else:
+                        github.symlink_to(root if kind == "directory symlink" else root / "missing")
+                    with self.assertRaisesRegex(update_ownership.OwnershipError, r"^\.github must be a regular directory$"):
+                        update_ownership.validate_policy_file(github / "update-policy.json", "dev")
+                    result = self.run_owned_action(root, "dev")
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn(".github must be a regular directory", result.stderr)
+
+    def test_optional_inventory_cannot_hide_an_ambiguous_or_unreadable_config(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            inventory = root / ".github/dependabot.yaml"
+            inventory.parent.mkdir()
+            inventory.symlink_to(root / "missing")
+            with self.assertRaisesRegex(update_ownership.OwnershipError, "regular file"):
+                update_ownership.dependabot_config(root, inventory.with_suffix(".yml"))
+            inventory.unlink()
+            inventory.touch()
+            with self.assertRaisesRegex(update_ownership.OwnershipError, "must be"):
+                update_ownership.dependabot_config(root, root / "dependabot.yml")
+            inventory.with_suffix(".yml").touch()
+            with self.assertRaisesRegex(update_ownership.OwnershipError, "ambiguous"):
+                update_ownership.dependabot_config(root, inventory)
+
+    def test_inherited_and_explicit_weekly_policies_follow_the_hosted_default(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             (root / ".github").mkdir()
@@ -144,7 +269,34 @@ class UpdateOwnershipTest(unittest.TestCase):
                 (root / "renovate.json").write_text(json.dumps(dict(self.renovate, baseBranchPatterns=["other"])))
                 self.assertNotEqual(self.run_owned_action(root, default_branch=branch).returncode, 0)
             (root / "renovate.json").unlink()
-            self.assertNotEqual(self.run_owned_action(root).returncode, 0)
+            inherited = self.run_owned_action(root)
+            self.assertEqual(inherited.returncode, 0, inherited.stderr)
+            self.assertIn("inherited weekly preset", inherited.stdout)
+
+    def test_hosted_fork_requires_the_marker_on_the_target_repository(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            wrapper = root / "renovate.json"
+            event = root / "event.json"
+            env = {"GITHUB_EVENT_PATH": str(event)}
+            event.write_text(json.dumps({"repository": {"fork": True}}))
+            for config in (None, {"extends": [update_ownership.DEV_PRESET]},
+                           {"extends": [update_ownership.DEV_PRESET], "forkProcessing": "disabled"}):
+                if config is not None:
+                    wrapper.write_text(json.dumps(config))
+                result = self.run_owned_action(root, "dev", env)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("active forks require", result.stderr)
+            for config in ({"forkProcessing": "enabled"},
+                           {"extends": [update_ownership.DEV_PRESET], "forkProcessing": "enabled"}):
+                wrapper.write_text(json.dumps(config))
+                result = self.run_owned_action(root, "dev", env)
+                self.assertEqual(result.returncode, 0, result.stderr)
+            wrapper.unlink()
+            event.write_text(json.dumps({"repository": {"fork": False}, "pull_request": {"head": {"repo": {"fork": True}}}}))
+            self.assertEqual(self.run_owned_action(root, "dev", env).returncode, 0)
+            event.write_text(json.dumps({"repository": {}}))
+            self.assertNotEqual(self.run_owned_action(root, "dev", env).returncode, 0)
 
     def test_owned_action_rejects_malformed_or_conflicting_consumer_policy(self):
         policy = {"schema_version": 1, "normal_update_owner": "renovate", "base_branch": "main"}
@@ -256,9 +408,10 @@ class UpdateOwnershipTest(unittest.TestCase):
 
     def test_dependabot_normal_update_capacity_or_explicit_target_fails(self):
         config = copy.deepcopy(self.dependabot)
-        config["updates"][0]["open-pull-requests-limit"] = 1
-        with self.assertRaisesRegex(update_ownership.OwnershipError, "must have open-pull-requests-limit: 0"):
-            update_ownership.validate_security_only_dependabot(config)
+        for limit in (1, False, 0.0):
+            config["updates"][0]["open-pull-requests-limit"] = limit
+            with self.subTest(limit=limit), self.assertRaisesRegex(update_ownership.OwnershipError, "open-pull-requests-limit: 0"):
+                update_ownership.validate_security_only_dependabot(config)
         config = copy.deepcopy(self.dependabot)
         config["updates"][0]["target-branch"] = "dev"
         with self.assertRaisesRegex(update_ownership.OwnershipError, "must omit target-branch"):
@@ -542,7 +695,7 @@ class UpdateOwnershipTest(unittest.TestCase):
                 with self.assertRaises(update_ownership.OwnershipError):
                     update_ownership.validate_central_preset(config)
 
-    def test_exactly_one_canonical_repository_config_is_required(self):
+    def test_only_the_canonical_repository_config_is_allowed(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             canonical = root / "renovate.json"
@@ -554,6 +707,20 @@ class UpdateOwnershipTest(unittest.TestCase):
             alternate.write_text("{}", encoding="utf-8")
             with self.assertRaisesRegex(update_ownership.OwnershipError, "alternate Renovate config files"):
                 update_ownership.validate_config_files(root, canonical)
+
+    def test_absolute_renovate_path_through_symlinked_repository_root(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / "repo"
+            root.mkdir()
+            alias = root.with_name("alias")
+            alias.symlink_to(root, target_is_directory=True)
+            canonical = alias / "renovate.json"
+            canonical.write_text(json.dumps(self.renovate))
+            update_ownership.validate_config_files(alias, canonical)
+            canonical.rename(root / "other.json")
+            canonical.symlink_to(root / "other.json")
+            with self.assertRaisesRegex(update_ownership.OwnershipError, "regular file"):
+                update_ownership.validate_config_files(alias, canonical)
 
     def test_every_official_alternate_config_name_is_rejected(self):
         for relative in update_ownership.ALTERNATE_RENOVATE_CONFIGS:
@@ -582,7 +749,7 @@ class UpdateOwnershipTest(unittest.TestCase):
             target.write_text(json.dumps(self.renovate), encoding="utf-8")
             canonical = root / "renovate.json"
             canonical.symlink_to(target)
-            with self.assertRaisesRegex(update_ownership.OwnershipError, "one regular file"):
+            with self.assertRaisesRegex(update_ownership.OwnershipError, "regular file"):
                 update_ownership.validate_config_files(root, canonical)
 
 

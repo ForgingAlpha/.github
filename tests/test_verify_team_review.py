@@ -21,7 +21,7 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 WORKFLOW = ".github/workflows/verify-team-review.yml"
-NAME, ID = "ForgingAlpha/example", 7123
+NAME, ID = "ForgingAlpha/turnkeyleads-site", 960093720
 REPO = {"full_name": NAME, "id": ID}
 BASE, HEAD, MERGE = ("a" * 40, "b" * 40, "c" * 40)
 TOKEN = "fixture-local-read-only"
@@ -52,26 +52,43 @@ class TeamReviewTests(unittest.TestCase):
                                                    "commit", "-qm", "fixture checking source"]):
             subprocess.run(["git", *args], cwd=self.source, check=True, capture_output=True)
         self.sha = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=self.source, text=True).strip()
+        self.set_repository(REPO)
+        self.links = {}
+        self.calls = []
+
+    def set_repository(self, repo):
         self.pr = {"number": 42, "state": "open", "merge_commit_sha": MERGE,
-                   "base": {"repo": REPO.copy(), "ref": "dev", "sha": BASE},
-                   "head": {"repo": REPO.copy(), "ref": "task/example", "sha": HEAD}}
-        self.event = {"repository": REPO.copy(), "number": 42, "pull_request": self.pr}
+                   "base": {"repo": repo.copy(), "ref": "dev", "sha": BASE},
+                   "head": {"repo": repo.copy(), "ref": "task/example", "sha": HEAD}}
+        self.event = {"repository": repo.copy(), "number": 42, "pull_request": self.pr}
         self.env = {"GITHUB_SERVER_URL": "https://github.com", "GITHUB_API_URL": "https://api.github.com",
-                    "GITHUB_REPOSITORY": NAME, "GITHUB_REPOSITORY_ID": str(ID), "GITHUB_EVENT_NAME": "pull_request",
+                    "GITHUB_REPOSITORY": repo["full_name"], "GITHUB_REPOSITORY_ID": str(repo["id"]), "GITHUB_EVENT_NAME": "pull_request",
                     "GITHUB_EVENT_PATH": str(self.workspace / "event.json"), "GITHUB_REF": "refs/pull/42/merge",
                     "GITHUB_SHA": MERGE, "GITHUB_BASE_REF": "dev", "GITHUB_HEAD_REF": "task/example",
                     "DEFINING_SHA": self.sha, "GITHUB_TOKEN": TOKEN}
-        self.prefix = "/repos/" + NAME
+        self.prefix = "/repos/" + repo["full_name"]
         self.rules_path = self.prefix + "/rules/branches/dev?per_page=100&page=1"
         self.merge_path = self.prefix + "/git/commits/" + MERGE
         self.merge = {"sha": MERGE, "parents": [{"sha": BASE}, {"sha": HEAD}]}
-        self.rule = copy.deepcopy(RULE)
+        self.rule = dict(copy.deepcopy(RULE), ruleset_id=42)
         self.live_pr = copy.deepcopy(self.pr)
         self.branch = {"name": "dev", "protected": True, "commit": {"sha": BASE}}
-        self.responses = {self.prefix: REPO.copy(), self.prefix + "/pulls/42": self.live_pr,
+        self.responses = {self.prefix: repo.copy(), self.prefix + "/pulls/42": self.live_pr,
                           self.prefix + "/branches/dev": self.branch, self.merge_path: self.merge, self.rules_path: [self.rule]}
-        self.links = {}
-        self.calls = []
+        self.dev = self.review_ruleset(42, "dev-human-review", [
+            {"actor_type": "OrganizationAdmin", "actor_id": None, "bypass_mode": "pull_request"},
+            {"actor_type": "Integration", "actor_id": 2740, "bypass_mode": "pull_request"},
+            {"actor_type": "Integration", "actor_id": 29110, "bypass_mode": "pull_request"},
+        ])
+        self.detail_path = f"{self.prefix}/rulesets/42?includes_parents=true"
+        self.review_ruleset(43, "thread-resolution", [])
+
+    def review_ruleset(self, identity, name, actors):
+        detail = {"id": identity, "source_type": "Organization", "source": "ForgingAlpha", "target": "branch",
+                  "enforcement": "active", "name": name, "bypass_actors": actors,
+                  "conditions": {"ref_name": {"include": ["refs/heads/dev"], "exclude": []}}}
+        self.responses[f"{self.prefix}/rulesets/{identity}?includes_parents=true"] = detail
+        return detail
 
     def open_response(self, request, timeout):
         url = urlsplit(request.full_url)
@@ -94,7 +111,8 @@ class TeamReviewTests(unittest.TestCase):
                 patch.object(sys, "path", sys.path.copy()), patch.dict(sys.modules), redirect_stdout(io.StringIO()) as output:
             sys.modules.pop("baseline", None)
             sys.modules.pop("verify_team_review", None)
-            with patch.object(sys, "argv", [str(entry or self.entry), *args]):
+            # Match the workflow's python3 -B invocation in the isolated source checkout.
+            with patch.object(sys, "dont_write_bytecode", True), patch.object(sys, "argv", [str(entry or self.entry), *args]):
                 runpy.run_path(str(entry or self.entry), run_name="__main__")
         result = output.getvalue()
         self.assertNotIn(TOKEN, result)
@@ -155,7 +173,7 @@ class TeamReviewTests(unittest.TestCase):
                                  "head_repository": source["full_name"], "head_repository_id": source["id"]})
                 self.assertEqual(result["source_sha"], self.sha)
                 self.assertEqual(self.calls, [self.prefix, self.prefix + "/pulls/42", self.merge_path, self.prefix + "/branches/dev",
-                                              self.rules_path, second])
+                                              self.rules_path, second, self.detail_path])
 
     def test_current_run_merge_with_older_event_snapshot(self):
         old_base = "d" * 40
@@ -173,7 +191,7 @@ class TeamReviewTests(unittest.TestCase):
         receipt = self.run_entry()["pull_request"]
         self.assertEqual((receipt["event_base"], receipt["base"], receipt["head"]), (BASE, current, HEAD))
         self.assertEqual(self.calls, [self.prefix, self.prefix + "/pulls/42", self.merge_path,
-                                      self.prefix + "/branches/dev", self.rules_path])
+                                      self.prefix + "/branches/dev", self.rules_path, self.detail_path])
 
         self.merge["parents"][0]["sha"] = BASE
         self.refused()
@@ -205,6 +223,124 @@ class TeamReviewTests(unittest.TestCase):
         reviewers[0]["minimum_approvals"] = 0
         self.refused()
 
+    def test_dev_requires_org_wide_review_including_during_cutover(self):
+        self.set_repository({"full_name": "ForgingAlpha/example", "id": 7123})
+        threads = dict(self.rule, ruleset_id=43, parameters={"required_reviewers": [], "required_approving_review_count": 0})
+        self.dev["bypass_actors"].reverse()
+        for rows in ([self.rule], [RULE, self.rule]):
+            with self.subTest(rows=rows), patch.dict(self.responses, {self.rules_path: [threads, *rows]}):
+                receipt = self.run_entry()
+                self.assertEqual(receipt["ruleset_ids"], sorted(row["ruleset_id"] for row in rows))
+                self.assertEqual(receipt.get("ruleset_id"), 42 if len(rows) == 1 else None)
+        self.review_ruleset(44, "dev-human-review", self.dev["bypass_actors"])
+        for rows in ([RULE], [threads], [self.rule, self.rule], [self.rule, dict(self.rule, ruleset_id=44)],
+                     [self.rule, dict(RULE, ruleset_source=None)],
+                     [self.rule, dict(RULE, parameters=dict(RULE["parameters"], dismiss_stale_reviews_on_push=False))]):
+            with self.subTest(rows=rows), patch.dict(self.responses, {self.rules_path: rows}):
+                self.refused()
+
+    def test_repository_ruleset_detail_with_only_ref_name(self):
+        del self.dev["bypass_actors"]
+        self.assertEqual(set(self.dev["conditions"]), {"ref_name"})
+        self.assertEqual(self.run_entry()["ruleset_ids"], [42])
+
+    def test_dev_ruleset_conditions(self):
+        conditions = self.dev["conditions"]
+        all_repos = {"include": ["~ALL"], "exclude": []}
+        with patch.dict(conditions, repository_name=all_repos):
+            self.assertEqual(self.run_entry()["ruleset_ids"], [42])
+        for invalid in (None, {}, {"repository_name": all_repos},
+                        dict(conditions, ref_name={"include": ["refs/heads/dev", "refs/heads/main"], "exclude": []}),
+                        dict(conditions, ref_name={"include": ["refs/heads/dev"], "exclude": ["refs/heads/dev"]}),
+                        dict(conditions, ref_name={"include": ["refs/heads/dev"]}),
+                        dict(conditions, repository_name=None),
+                        dict(conditions, repository_name={"include": ["example"], "exclude": []}),
+                        dict(conditions, repository_name={"include": ["~ALL"], "exclude": ["example"]}),
+                        dict(conditions, repository_id={"repository_ids": [ID]}),
+                        dict(conditions, repository_name=all_repos, repository_id={"repository_ids": [ID]})):
+            with self.subTest(conditions=invalid), patch.dict(self.dev, conditions=invalid):
+                self.refused()
+        del self.dev["conditions"]
+        self.refused()
+
+    def test_dev_ruleset_name_source_and_active_identity(self):
+        for overrides in ({"name": "another-review"}, {"name": ""}, {"id": 44}, {"source": "Other"},
+                          {"source_type": "Repository"}, {"enforcement": "evaluate"}, {"target": "tag"}):
+            with self.subTest(overrides=overrides), patch.dict(self.dev, overrides):
+                self.refused()
+
+    def test_dev_requires_exact_admin_and_app_rows_when_visible(self):
+        actors = self.dev["bypass_actors"]
+        with patch.dict(self.dev, bypass_actors=list(reversed(actors))):
+            self.assertEqual(self.run_entry()["ruleset_ids"], [42])
+        for index, actor in enumerate(actors):
+            others = actors[:index] + actors[index + 1:]
+            for replacement in ([], [actor, actor], [dict(actor, bypass_mode="exempt")],
+                                [dict(actor, bypass_mode="always")], [dict(actor, actor_type="Team")],
+                                [dict(actor, actor_id=77)], [dict(actor, actor_id=True)], [{}]):
+                with self.subTest(actor=actor, replacement=replacement), patch.dict(self.dev, bypass_actors=others + replacement):
+                    self.refused()
+        for invalid in (None, [], [*actors, dict(actors[1], actor_id=77)]):
+            with self.subTest(actors=invalid), patch.dict(self.dev, bypass_actors=invalid):
+                self.refused()
+
+    def test_dev_allows_a_read_only_response_that_omits_actors(self):
+        del self.dev["bypass_actors"]
+        self.assertEqual(self.run_entry()["ruleset_ids"], [42])
+
+    def test_dev_rule_skips_rules_without_the_designated_team(self):
+        dev_rule = self.rule
+        other_team = {"reviewer": {"type": "Team", "id": 721}, "minimum_approvals": 1, "file_patterns": ["*"]}
+        notify = {"reviewer": {"type": "Team", "id": 20299307}, "minimum_approvals": 0, "file_patterns": ["docs/**"]}
+        for reviewers in ([], [other_team], [notify]):
+            params = dict(self.rule["parameters"], required_reviewers=reviewers)
+            unrelated = dict(self.rule, ruleset_id=43, parameters=params)
+            with self.subTest(reviewers=reviewers), patch.dict(self.responses, {self.rules_path: [dev_rule, unrelated]}):
+                self.assertEqual(self.run_entry()["ruleset_ids"], [42])
+            with patch.dict(self.responses, {self.rules_path: [unrelated]}):
+                self.refused()
+
+    def test_notification_rule_requires_a_valid_minimum(self):
+        reviewer = {"reviewer": {"type": "Team", "id": 721}, "file_patterns": ["docs/**"]}
+        unrelated = dict(self.rule, ruleset_id=43, parameters=dict(self.rule["parameters"], required_reviewers=[reviewer]))
+        with patch.dict(self.responses, {self.rules_path: [self.rule, unrelated]}):
+            self.refused()
+            for value in (None, True, -1, "0", 0.5, 11):
+                with self.subTest(minimum=value), patch.dict(reviewer, minimum_approvals=value):
+                    self.refused()
+
+    def test_dev_rule_does_not_mask_a_weaker_designated_team_rule(self):
+        dev_rule = self.rule
+        params = dict(self.rule["parameters"], dismiss_stale_reviews_on_push=False)
+        weak = dict(self.rule, ruleset_id=43, parameters=params)
+        with patch.dict(self.responses, {self.rules_path: [dev_rule, weak]}):
+            self.refused()
+        missing_team = dict(self.rule, parameters=dict(params, required_reviewers=[]))
+        with patch.dict(self.responses, {self.rules_path: [RULE, missing_team]}):
+            self.refused()
+
+    def test_dev_rule_does_not_mask_unidentifiable_reviewers_or_invalid_counts(self):
+        dev_rule = self.rule
+        for overrides in ({"required_reviewers": [{}]}, {"required_reviewers": [{"reviewer": {"type": "Team"}}]},
+                          {"required_reviewers": [], "required_approving_review_count": -1}):
+            rule = dict(self.rule, ruleset_id=43, parameters=dict(self.rule["parameters"], **overrides))
+            with self.subTest(overrides=overrides), patch.dict(self.responses, {self.rules_path: [dev_rule, rule]}):
+                self.refused()
+
+    def test_main_and_staging_still_require_the_original_rule(self):
+        for branch in ("main", "staging"):
+            ref = "refs/heads/" + branch
+            self.event = {"repository": REPO, "ref": ref, "after": BASE, "before": HEAD, "deleted": False}
+            self.env.update(GITHUB_EVENT_NAME="push", GITHUB_SHA=BASE, GITHUB_REF=ref)
+            path = self.prefix + "/rules/branches/" + branch + "?per_page=100&page=1"
+            self.responses[self.prefix + "/branches/" + branch] = dict(self.branch, name=branch)
+            self.responses[path] = [dict(self.rule, ruleset_id=42)]
+            self.refused()
+            self.responses[path].append(RULE)
+            self.assertEqual(self.run_entry()["ruleset_ids"], [25795345])
+            self.responses[path].append(RULE)
+            self.refused()
+
     def test_unreadable_partial_wrong_source_or_weak_policy(self):
         params = self.rule["parameters"]
         reviewer = params["required_reviewers"][0]
@@ -213,7 +349,7 @@ class TeamReviewTests(unittest.TestCase):
                                 (self.links, self.rules_path, '<https://outside.invalid/data>; rel="next"'),
                                 (self.links, self.rules_path, f'<https://api.github.com{self.rules_path[:-1]}2>; rel="last"'),
                                 (self.rule, "ruleset_source_type", "Repository"), (self.rule, "ruleset_source", "Other"),
-                                (self.rule, "ruleset_id", 42), (params, "dismiss_stale_reviews_on_push", False),
+                                (self.rule, "ruleset_id", True), (params, "dismiss_stale_reviews_on_push", False),
                                 (params, "required_approving_review_count", 0), (params, "required_reviewers", []),
                                 (reviewer, "reviewer", {"id": 20299307, "type": "User"}),
                                 (reviewer, "reviewer", {"id": 1000, "type": "Team"}),
@@ -337,3 +473,53 @@ class TeamReviewTests(unittest.TestCase):
         registry.write_text(json.dumps([{**record, "branches": ["main"]}]))
         with self.assertRaisesRegex(SystemExit, "outside central enrollment"):
             run()
+
+
+class DevRulesetExportTests(unittest.TestCase):
+    def test_compare_full_exports_before_trimming_either_original(self):
+        compare = ROOT / "actions/ci-org-baseline/scripts/compare_dev_ruleset.jq"
+        repos = {"include": ["~ALL"], "exclude": []}
+        originals = {"include": ["refs/heads/main", "refs/heads/dev", "refs/heads/staging"], "exclude": []}
+        dev = {"include": ["refs/heads/dev"], "exclude": []}
+        apps = [{"actor_type": "Integration", "actor_id": app, "bypass_mode": "pull_request"} for app in (2740, 29110)]
+        for name, rule, mode in (("dev-human-review", {"type": "pull_request", "parameters": RULE["parameters"]}, "pull_request"),
+                                 ("dev-update-authority", {"type": "update"}, "exempt")):
+            admin = {"actor_type": "OrganizationAdmin", "actor_id": None, "bypass_mode": mode}
+            original = {"name": "main-" + name, "target": "branch", "enforcement": "active", "rules": [rule],
+                        "conditions": {"repository_name": repos, "ref_name": originals}, "bypass_actors": [admin]}
+            twin = dict(original, name=name, conditions={"repository_name": repos, "ref_name": dev},
+                        bypass_actors=[*apps, admin])
+            def compare_pair(source, candidate, expected):
+                with self.subTest(name=name, source=source, candidate=candidate):
+                    result = subprocess.run(["jq", "-es", "-f", str(compare)], capture_output=True, text=True,
+                                            input=json.dumps(source) + "\n" + json.dumps(candidate))
+                    self.assertEqual(result.returncode == 0, expected, result.stderr)
+
+            cases = [(twin, True), (dict(twin, bypass_actors=apps), False),
+                     (dict(twin, bypass_actors=[*apps, dict(admin, bypass_mode="always")]), False),
+                     (dict(twin, bypass_actors=[*apps, admin, admin]), False),
+                     (dict(twin, bypass_actors=[*apps, admin, dict(apps[0], actor_id=77)]), False),
+                     (dict(twin, bypass_actors={"admin": admin, "renovate": apps[0], "dependabot": apps[1]}), False),
+                     ({k: v for k, v in twin.items() if k != "bypass_actors"}, False),
+                     (dict(twin, rules=[*twin["rules"], {"type": "deletion"}]), False),
+                     (dict(twin, conditions=original["conditions"]), False)]
+            for candidate, expected in cases:
+                compare_pair(original, candidate, expected)
+            for subject in (original, twin):
+                for selector, value, expected in (
+                        ("repository_name", dict(repos, protected=False), True),
+                        ("repository_name", dict(repos, protected=True), False),
+                        ("repository_name", dict(repos, protected=None), False),
+                        ("repository_name", dict(repos, include=["alpha-platform"]), False),
+                        ("repository_name", dict(repos, exclude=["alpha-platform"]), False),
+                        ("ref_name", dict(subject["conditions"]["ref_name"], exclude=["refs/heads/dev"]), False)):
+                    changed = dict(subject, conditions=subject["conditions"] | {selector: value})
+                    if subject is original:
+                        compare_pair(changed, twin, expected)
+                    else:
+                        compare_pair(original, changed, expected)
+            for missing in originals["include"]:
+                refs = [ref for ref in originals["include"] if ref != missing]
+                trimmed = dict(original["conditions"], ref_name={"include": refs, "exclude": []})
+                compare_pair(dict(original, conditions=trimmed), twin, False)
+            compare_pair(dict(original, bypass_actors=[]), twin, False)

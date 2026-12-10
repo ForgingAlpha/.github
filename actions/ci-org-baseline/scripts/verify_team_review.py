@@ -12,6 +12,11 @@ import baseline
 
 ORGANIZATION = "ForgingAlpha"
 HUMAN_REVIEW_RULE = 25795345
+DEV_REVIEW = "dev-human-review"
+RENOVATE_APP_ID = 2740
+DEPENDABOT_APP_ID = 29110
+# dev-human-review copies the admin row from 25795345. The update-only twin uses exempt.
+INHERITED_BYPASS_ACTORS = (("OrganizationAdmin", None, "pull_request"),)
 BRANCHES = {"dev", "staging", "main"}
 
 
@@ -73,23 +78,92 @@ def push_subject(event):
     return ref.removeprefix("refs/heads/"), after, {"before": before, "after": after}
 
 
-def verify_rule(rules):
+def names_designated_team(rule, team_id):
+    parameters = rule.get("parameters")
+    baseline.require(isinstance(parameters, dict), "effective pull request rule parameters are missing")
+    reviewers = parameters.get("required_reviewers")
+    count = parameters.get("required_approving_review_count")
+    baseline.require(isinstance(reviewers, list) and type(count) is int and count >= 0, "malformed PR review evidence")
+    teams = set()
+    for row in reviewers:
+        reviewer = row.get("reviewer") if isinstance(row, dict) else None
+        baseline.require(isinstance(reviewer, dict) and baseline.positive(reviewer.get("id"))
+                         and isinstance(reviewer.get("type"), str) and reviewer["type"], "malformed required reviewer")
+        minimum = row.get("minimum_approvals")
+        baseline.require(type(minimum) is int and 0 <= minimum <= 10, "invalid minimum_approvals for required reviewer")
+        if reviewer["type"] == "Team" and minimum > 0:
+            teams.add(reviewer["id"])
+    return team_id in teams
+
+
+def is_dev_review(rule, detail, team_id):
+    baseline.require(isinstance(detail, dict) and baseline.positive(detail.get("id")) and detail["id"] == rule["ruleset_id"]
+                     and detail.get("source_type") == "Organization" and detail.get("source") == ORGANIZATION
+                     and detail.get("target") == "branch" and detail.get("enforcement") == "active"
+                     and isinstance(detail.get("name"), str) and detail["name"], "invalid organization ruleset detail")
+    names_team = names_designated_team(rule, team_id)
+    if detail["name"] != DEV_REVIEW:
+        baseline.require(not names_team, "unexpected organization ruleset requires the designated team")
+        return False
+    conditions = detail.get("conditions")
+    baseline.require(isinstance(conditions, dict) and conditions.keys() <= {"ref_name", "repository_name"}
+                     and conditions.get("ref_name") == {"include": ["refs/heads/dev"], "exclude": []},
+                     "expected dev-only ref_name and optional repository_name conditions on dev-human-review")
+    if "repository_name" in conditions:
+        repos = conditions["repository_name"]
+        baseline.require(isinstance(repos, dict) and repos.get("include") == ["~ALL"]
+                         and repos.get("exclude", []) == [], "dev-human-review must include all repositories")
+    # Read-only responses can omit actors. Leo compares both full organization exports at cutover.
+    if "bypass_actors" in detail:
+        actors = detail["bypass_actors"]
+        baseline.require(isinstance(actors, list), "invalid dev-human-review bypass list")
+        remaining = [("Integration", RENOVATE_APP_ID, "pull_request"),
+                     ("Integration", DEPENDABOT_APP_ID, "pull_request"), *INHERITED_BYPASS_ACTORS]
+        for actor in actors:
+            baseline.require(isinstance(actor, dict) and "actor_id" in actor
+                             and (actor["actor_id"] is None or type(actor["actor_id"]) is int),
+                             "invalid dev-human-review bypass actor identity")
+            entry = (actor.get("actor_type"), actor["actor_id"], actor.get("bypass_mode"))
+            baseline.require(entry in remaining, "unexpected or duplicate dev-human-review bypass actor or mode")
+            remaining.remove(entry)
+        baseline.require(not remaining, "missing required dev-human-review bypass actor")
+    return True
+
+
+def verify_rule(rules, branch, repository, get):
     baseline.require(all(isinstance(row, dict) and isinstance(row.get("type"), str)
                          and baseline.positive(row.get("ruleset_id")) for row in rules),
                      "effective rule identity is incomplete")
-    matches = [row for row in rules if row["type"] == "pull_request" and row["ruleset_id"] == HUMAN_REVIEW_RULE]
-    baseline.require(len(matches) == 1, "designated organization pull request rule is missing or ambiguous")
-    rule = matches[0]
-    baseline.require(rule.get("ruleset_source_type") == "Organization" and rule.get("ruleset_source") == ORGANIZATION,
-                     "designated rule has the wrong source")
-    # Validate the full rule, then bind its designated team to the canonical all-file list.
-    # A later negative pattern can undo an earlier '*'.
     review = baseline.ORGANIZATION_HUMAN_REVIEW
-    baseline.team_configuration([rule], review)
-    team_rows = [row for row in rule["parameters"]["required_reviewers"]
-                 if row["reviewer"].get("type") == "Team" and row["reviewer"].get("id") == review["team_id"]]
-    baseline.require(len(team_rows) == 1 and team_rows[0]["file_patterns"] == ["*"],
-                     "designated team lacks an unambiguous canonical all-files requirement")
+    minimum_by_rule = {}
+    seen = set()
+    for rule in rules:
+        if rule["type"] != "pull_request":
+            continue
+        identity = rule["ruleset_id"]
+        if branch != "dev" and identity != HUMAN_REVIEW_RULE:
+            continue
+        baseline.require(identity not in seen, "duplicate effective pull request rule")
+        seen.add(identity)
+        source_type, source = rule.get("ruleset_source_type"), rule.get("ruleset_source")
+        baseline.require(isinstance(source_type, str) and source_type and isinstance(source, str) and source,
+                         "effective pull request rule source is incomplete")
+        org_rule = source_type == "Organization" and source == ORGANIZATION
+        if identity != HUMAN_REVIEW_RULE:
+            if not org_rule:
+                continue
+            detail = get(f"repos/{repository}/rulesets/{identity}?includes_parents=true")
+            if not is_dev_review(rule, detail, review["team_id"]):
+                continue
+        baseline.require(org_rule, "designated rule has the wrong source")
+        baseline.team_configuration([rule], review, canonical_patterns=True)
+        team_rows = [row for row in rule["parameters"]["required_reviewers"]
+                     if row["reviewer"].get("type") == "Team" and row["reviewer"].get("id") == review["team_id"]]
+        baseline.require(len(team_rows) == 1, "ambiguous required team")
+        minimum_by_rule[identity] = team_rows[0]["minimum_approvals"]
+    baseline.require(minimum_by_rule and (branch != "dev" or len(minimum_by_rule.keys() - {HUMAN_REVIEW_RULE}) == 1),
+                     "designated organization pull request rule is missing or ambiguous")
+    return minimum_by_rule
 
 
 def current_review():
@@ -109,9 +183,12 @@ def current_review():
     baseline.require(live.get("name") == branch and live.get("protected") is True
                      and live.get("commit", {}).get("sha") == tip, "protected branch identity or tip changed")
     rules = api.rules(name, branch)
-    verify_rule(rules)
+    identities = sorted(verify_rule(rules, branch, name, lambda path: api.get("/" + path)))
+    receipt_ids = {"ruleset_ids": identities}
+    if len(identities) == 1:
+        receipt_ids["ruleset_id"] = identities[0]
     return ({"repository": name, "repository_id": identity, "branch": branch, kind: receipt,
-             "ruleset_id": HUMAN_REVIEW_RULE, **baseline.ORGANIZATION_HUMAN_REVIEW}, rules)
+             **receipt_ids, **baseline.ORGANIZATION_HUMAN_REVIEW}, rules)
 
 
 def main():

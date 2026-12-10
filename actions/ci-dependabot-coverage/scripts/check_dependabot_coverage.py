@@ -1,5 +1,10 @@
 #!/usr/bin/env python3
-"""Validate Dependabot update coverage for obvious dependency surfaces."""
+"""Check coverage for detected dependency surfaces.
+
+renovate-dev covers detected surfaces and rejects either Dependabot filename.
+Inherited weekly policy requires Dependabot inventory for detected surfaces.
+Explicit weekly presets require inventory even when no surfaces are detected.
+"""
 
 from __future__ import annotations
 
@@ -7,14 +12,24 @@ import argparse
 import fnmatch
 import os
 import re
+import shlex
 import subprocess
 import sys
+import tokenize
+from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
+from urllib.parse import unquote, urlsplit
 
 import yaml
 
+# Use the ownership policy from the defining action checkout.
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "ci-update-ownership/scripts"))
+from validate_update_ownership import (
+    DEV_IGNORED_DIRS, DEV_PRESET, OwnershipError, dependabot_config, hosted_repository_is_fork,
+    repository_preset, validate_updater_selection,
+)
 
 IGNORED_DIRS = {
     ".git",
@@ -32,6 +47,29 @@ UNMANAGED_RE = re.compile(
     r"(?P<ecosystem>[a-z0-9_-]+)\s+"
     r"(?P<directory>/\S*)\s+-\s+"
     r"(?P<reason>.+?)\s*$"
+)
+MANIFESTS = {
+    "Cargo.toml": ("cargo", "Cargo manifest"),
+    "package.json": ("npm", "npm manifest"),
+    "mix.exs": ("mix", "Mix project"),
+    "requirements.txt": ("pip", "Python dependency manifest"),
+    "pyproject.toml": ("pip", "Python dependency manifest"),
+    "Pipfile": ("pip", "Python dependency manifest"),
+}
+# Basename portion of pip_requirements' default managerFilePatterns (JavaScript \w is ASCII).
+RENOVATE_PIP_FILE = re.compile(r"[\w-]*requirements(?:[-._]\w+)?\.(?:txt|pip)", re.ASCII)
+PIP_REQUIREMENTS_KIND = "pip requirements file"
+PIP_INCLUDE = re.compile(r"^\s*(?:-[rc]|--(?:requirement|constraint)(?:\s+|=))(?P<value>.*)$")
+# Renovate's github-actions manager also discovers action.yaml and actions outside actions/.
+RENOVATE_ACTION_FILE = re.compile(
+    r"(?:^|/)(?:(?:workflow-templates|\.(?:github|gitea|forgejo)/(?:workflows|actions))/.+\.ya?ml|action\.ya?ml)$"
+)
+ACTION_SHA = re.compile(r"(?!\.{1,2}/|\$/|docker://|ForgingAlpha/\.github/)[^\s@]+/[^\s@]+@[0-9a-fA-F]{40}")
+# Renovate accepts a bare ref, or a leading version token followed by explanatory text.
+PIN_COMMENT = re.compile(
+    r"[ \t]* #\s*(?!ratchet:exclude\s*$)(?:\S+\s*$|"
+    r"(?:(?:renovate\s*:\s*)?(?:pin\s+|tag\s*=\s*)?|ratchet:[\w-]+/(?:[.\w-]+/)*[.\w-]+)?"
+    r"@?(?:[\w-]*[-/])?v?[0-9])"
 )
 
 
@@ -105,77 +143,153 @@ def tracked_files(root: Path) -> list[str]:
     )
 
 
-def detect_surfaces(root: Path) -> list[Surface]:
-    surfaces: dict[tuple[str, str, str], Surface] = {}
+def detect_surfaces(root: Path, *, renovate_dev: bool = False) -> list[Surface]:
+    surfaces = []
     for path in tracked_files(root):
-        if path.startswith(".github/workflows/") and path.endswith((".yml", ".yaml")):
-            surfaces[("github-actions", "/", "workflow")] = Surface(
-                "github-actions",
-                "/",
-                "workflow files",
-                path,
-            )
-            continue
-
-        if path.endswith("/action.yml") and (
-            path.startswith("actions/") or path.startswith(".github/actions/")
-        ):
-            directory = manifest_directory(path)
-            surfaces[("github-actions", directory, "action")] = Surface(
-                "github-actions",
-                directory,
-                "composite action manifest",
-                path,
-            )
-            continue
-
         filename = Path(path).name
-        if filename == "Cargo.toml":
-            directory = manifest_directory(path)
-            surfaces[("cargo", directory, "cargo")] = Surface(
-                "cargo",
-                directory,
-                "Cargo manifest",
-                path,
-            )
-        elif filename == "package.json":
-            directory = manifest_directory(path)
-            surfaces[("npm", directory, "npm")] = Surface(
-                "npm",
-                directory,
-                "npm manifest",
-                path,
-            )
-        elif filename == "mix.exs":
-            directory = manifest_directory(path)
-            surfaces[("mix", directory, "mix")] = Surface(
-                "mix",
-                directory,
-                "Mix project",
-                path,
-            )
-        elif filename in {"requirements.txt", "pyproject.toml", "Pipfile"}:
-            directory = manifest_directory(path)
-            surfaces[("pip", directory, "python")] = Surface(
-                "pip",
-                directory,
-                "Python dependency manifest",
-                path,
-            )
+        if path.startswith(".github/workflows/") and path.endswith((".yml", ".yaml")):
+            surfaces.append(Surface("github-actions", "/", "workflow files", path))
+            continue
 
-    return sorted(surfaces.values(), key=lambda surface: (surface.ecosystem, surface.directory, surface.path))
+        if renovate_dev and RENOVATE_ACTION_FILE.search(path):
+            ecosystem, kind = "github-actions", "GitHub Actions file"
+        elif path.endswith("/action.yml") and path.startswith(("actions/", ".github/actions/")):
+            ecosystem, kind = "github-actions", "composite action manifest"
+        elif renovate_dev and RENOVATE_PIP_FILE.fullmatch(filename):
+            ecosystem, kind = "pip", PIP_REQUIREMENTS_KIND
+        elif filename in MANIFESTS:
+            ecosystem, kind = MANIFESTS[filename]
+        else:
+            continue
+        surfaces.append(Surface(ecosystem, manifest_directory(path), kind, path))
+
+    if renovate_dev:
+        return surfaces
+    # A Dependabot inventory covers a whole directory. Keep its existing per-surface diagnostics.
+    inventory = {(s.ecosystem, s.directory, s.kind): s for s in surfaces}
+    return sorted(inventory.values(), key=lambda s: (s.ecosystem, s.directory, s.path))
+
+
+def action_uses(document: yaml.Node | None) -> Iterator[yaml.ScalarNode]:
+    pending = [document]
+    seen = set()
+    while pending:
+        node = pending.pop()
+        if id(node) in seen:  # YAML aliases can refer to the same node.
+            continue
+        seen.add(id(node))
+        if isinstance(node, yaml.SequenceNode):
+            pending.extend(node.value)
+        elif isinstance(node, yaml.MappingNode):
+            for key, value in node.value:
+                if key.value == "uses" and isinstance(value, yaml.ScalarNode):
+                    yield value
+                elif key.value == "jobs" and isinstance(value, yaml.MappingNode):
+                    pending.extend(job for _, job in value.value)
+                elif key.value in ("runs", "steps", "parallel"):
+                    pending.append(value)
+
+
+def dev_ignores(path: Path) -> bool:
+    return any(part in DEV_IGNORED_DIRS for part in path.parts[:-1])
+
+
+def local_pip_includes(root: Path, path: Path) -> Iterator[Path]:
+    source = root / path
+    if not source.is_file() or source.resolve() != source:
+        raise ValueError("expected a regular file")
+    with tokenize.open(source) as stream:  # pip accepts UTF-8 and PEP 263 encoding declarations.
+        content = stream.read()
+
+    # Full-line comments cannot continue onto an option on the next line.
+    content = re.sub(r"(?m)^[ \t]*#.*$", "", content)
+    for line in content.replace("\\\n", "").splitlines():
+        match = PIP_INCLUDE.match(line)
+        if not match:
+            continue
+        value = re.split(r"(?:^|\s+)#", match["value"], maxsplit=1)[0]
+        args = shlex.split(value)
+        if not args:
+            continue
+        reference = args[0]
+        url = urlsplit(reference)
+        if url.scheme:
+            if url.scheme != "file" or url.netloc not in ("", "localhost"):
+                continue
+            reference = unquote(url.path)
+        target = Path(os.path.normpath(source.parent / reference))
+        if target.is_relative_to(root):
+            yield target.relative_to(root)
+
+
+def pip_include_errors(root: Path, pending: list[Path], tracked: set[str]) -> Iterator[str]:
+    seen = set()
+    while pending:
+        path = pending.pop()
+        if path in seen:
+            continue
+        seen.add(path)
+        try:
+            for target in local_pip_includes(root, path):
+                if dev_ignores(target):
+                    yield (f"{path}: WHAT: pip includes {target} under a renovate-dev ignorePaths directory. "
+                           "WHY: Renovate skips the included file during dependency discovery. "
+                           "HOW: move the file outside the ignored directory and update its include.")
+                    continue
+                if not RENOVATE_PIP_FILE.fullmatch(target.name):
+                    yield (f"{path}: WHAT: pip includes {target}, which Renovate's pip_requirements manager does not discover. "
+                           "WHY: dependencies pinned only in this file receive no updates. "
+                           "HOW: rename it to a supported name such as requirements-prod.txt and update the include.")
+                if target.as_posix() in tracked:
+                    pending.append(target)
+        except (LookupError, OSError, SyntaxError, ValueError) as error:
+            yield (f"{path}: WHAT: cannot inspect pip requirements ({error}). "
+                   "WHY: Renovate coverage could not be verified. HOW: restore a readable requirements file.")
+
+
+def dev_coverage_errors(root: Path, surfaces: list[Surface]) -> Iterator[str]:
+    requirements = []
+    for surface in surfaces:
+        path = Path(surface.path)
+        if dev_ignores(path):
+            yield (f"{path}: WHAT: tracked {surface.kind} is under a renovate-dev ignorePaths directory. "
+                   "WHY: Renovate skips this file during dependency discovery. "
+                   "HOW: move the dependency file outside the ignored directory and update its callers.")
+            continue
+        if surface.kind == PIP_REQUIREMENTS_KIND:
+            requirements.append(path)
+        if surface.ecosystem != "github-actions":
+            continue
+        source = root / path
+        try:
+            if source.is_symlink() or not source.is_file():
+                raise ValueError("expected a regular file")
+            content = source.read_text(encoding="utf-8")
+            document = yaml.compose(content, Loader=yaml.SafeLoader)
+        except (OSError, ValueError, yaml.YAMLError) as error:
+            yield (f"{path}: WHAT: cannot inspect GitHub Actions YAML ({error}). "
+                   "WHY: Renovate coverage could not be verified. HOW: restore a readable YAML file.")
+            continue
+        lines = content.splitlines()
+        for ref in action_uses(document):
+            if not ACTION_SHA.fullmatch(ref.value.strip()):
+                continue
+            start, end = ref.start_mark, ref.end_mark
+            if (start.line == end.line and re.fullmatch(r"\s+(?:-\s+)?uses\s*:\s*", lines[start.line][:start.column])
+                    and PIN_COMMENT.match(lines[end.line][end.column:])):
+                continue
+            yield (f"{path}:{start.line + 1}: WHAT: {ref.value} lacks a Renovate-readable version or ref comment. "
+                   "WHY: Renovate skips a bare Action SHA as unversioned-reference. "
+                   "HOW: write the uses reference and its reviewed tag or branch on one line, e.g. '# v4' or '# stable'.")
+    if requirements:
+        yield from pip_include_errors(root.resolve(), requirements, set(tracked_files(root)))
 
 
 def read_yaml_mapping(path: Path, errors: list[str]) -> dict[str, Any]:
     try:
         loaded = yaml.safe_load(path.read_text(encoding="utf-8"))
-    except FileNotFoundError:
-        errors.append(
-            f"{path}: Dependabot config was not found. "
-            "WHAT: .github/dependabot.yml is missing while dependency surfaces exist. "
-            "WHY: detected dependencies need update coverage or documented unmanaged status. "
-            "HOW: add .github/dependabot.yml from templates/dependabot/ or remove the dependency surface."
-        )
+    except OSError as exc:
+        errors.append(f"{path}: could not read Dependabot configuration: {exc}")
         return {}
     except yaml.YAMLError as exc:
         errors.append(
@@ -319,21 +433,30 @@ def surface_is_unmanaged(surface: Surface, unmanaged: list[UnmanagedSurface]) ->
     )
 
 
-def validate(root: Path, config_path: Path) -> list[str]:
+def validate(root: Path, config_path: Path, default_branch: str) -> list[str]:
     errors: list[str] = []
+    try:
+        config_path = dependabot_config(root, config_path)
+        preset = repository_preset(root, Path("renovate.json"), default_branch, is_fork=hosted_repository_is_fork())
+        validate_updater_selection(preset, config_path)
+        if preset == DEV_PRESET:
+            errors = list(dev_coverage_errors(root, detect_surfaces(root, renovate_dev=True)))
+            if not errors:
+                print(f"Renovate covers all detected dependency surfaces through {preset}.")
+            return errors
+    except OwnershipError as error:
+        return [str(error)]
     surfaces = detect_surfaces(root)
     if not surfaces:
-        return errors
-
-    if not config_path.exists():
-        for surface in surfaces:
-            errors.append(
-                f"{surface.path}: missing Dependabot coverage for {surface.ecosystem} at {surface.directory}. "
-                "WHAT: .github/dependabot.yml is missing while this dependency surface exists. "
-                "WHY: detected dependencies need update coverage or documented unmanaged status. "
-                "HOW: add .github/dependabot.yml from templates/dependabot/ or remove the dependency surface."
-            )
-        return errors
+        return []
+    if config_path is None:
+        return [
+            f"{surface.path}: missing Dependabot coverage for {surface.ecosystem} at {surface.directory}. "
+            "WHAT: the Dependabot inventory is missing. "
+            "WHY: inherited weekly policy requires inventory for detected dependency surfaces. "
+            "HOW: add a matching zero-limit Dependabot update block or document the unmanaged surface."
+            for surface in surfaces
+        ]
 
     config = read_yaml_mapping(config_path, errors)
     if not config:
@@ -360,6 +483,7 @@ def validate(root: Path, config_path: Path) -> list[str]:
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--default-branch", default="", help="Repository default branch (required for renovate-dev).")
     parser.add_argument("--root", default=".", help="Repository root to validate.")
     parser.add_argument(
         "--config",
@@ -382,11 +506,11 @@ def main(argv: list[str] | None = None) -> int:
     if not config_path.is_absolute():
         config_path = root / config_path
 
-    errors = validate(root, config_path)
+    errors = validate(root, config_path, args.default_branch)
     if errors:
         print("✗ Dependabot coverage validation failed", file=sys.stderr)
         print(
-            "WHAT: one or more detected dependency surfaces lack Dependabot update coverage.",
+            "WHAT: dependency update coverage is missing, overlapping or invalid.",
             file=sys.stderr,
         )
         print(
@@ -394,7 +518,7 @@ def main(argv: list[str] | None = None) -> int:
             file=sys.stderr,
         )
         print(
-            "HOW: add a matching .github/dependabot.yml update block or a documented unmanaged-surface comment.",
+            "HOW: verify the inherited or explicit Renovate policy and the applicable Dependabot configuration below.",
             file=sys.stderr,
         )
         for error in errors:

@@ -1,8 +1,5 @@
 # Composite action: Dependabot coverage validation.
 #
-# Checks that detected dependency surfaces have matching `.github/dependabot.yml`
-# update coverage, or a documented unmanaged-surface reason.
-#
 # Usage:
 #
 #   jobs:
@@ -15,9 +12,13 @@
 #         - uses: ForgingAlpha/.github/actions/ci-dependabot-coverage@main
 
 name: CI Dependabot Coverage
-description: "Dependabot coverage: deterministic manifest/update-block validation"
+description: Check dependency surfaces against the weekly Dependabot inventory or renovate-dev. Reject Dependabot configuration with renovate-dev.
 
 inputs:
+  default-branch:
+    description: "Repository default branch from the GitHub event"
+    required: false
+    default: ${{ github.event.repository.default_branch }}
   mode:
     description: "Validation mode (fail|report)"
     required: false
@@ -33,6 +34,7 @@ runs:
     - name: Validate Dependabot coverage
       shell: bash
       env:
+        DEFAULT_BRANCH: ${{ inputs.default-branch }}
         DEPENDABOT_COVERAGE_MODE: ${{ inputs.mode }}
         DEPENDABOT_CONFIG_PATH: ${{ inputs.config-path }}
       run: |
@@ -68,6 +70,7 @@ runs:
             ;;
         esac
 
-        python3 "$GITHUB_ACTION_PATH/scripts/check_dependabot_coverage.py" \
+        python3 -I "$GITHUB_ACTION_PATH/scripts/check_dependabot_coverage.py" \
+          --default-branch "${DEFAULT_BRANCH}" \
           --mode "${DEPENDABOT_COVERAGE_MODE}" \
           --config "${DEPENDABOT_CONFIG_PATH}"

@@ -1,0 +1,32 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "description": "ForgingAlpha dev-automerge preset: Renovate merges its own eligible dependency PRs into dev once required checks pass; never any other branch. main changes only through a PR that Leo reviews and merges.",
+  "extends": ["local>ForgingAlpha/.github:renovate-config"],
+  "ignorePaths": ["**/node_modules/**", "**/bower_components/**", "**/vendor/**", "**/examples/**"],
+  "baseBranchPatterns": ["dev"],
+  "vulnerabilityAlerts": { "enabled": true },
+  "packageRules": [
+    { "description": "Never propose or merge onto any base other than dev", "matchBaseBranches": ["!/^dev$/"], "enabled": false, "automerge": false },
+    { "description": "Automerge every eligible update (majors included) into dev through the PR merge API once required checks pass; keep open PRs rebased outside the Tuesday window", "matchBaseBranches": ["/^dev$/"], "automerge": true, "automergeType": "pr", "automergeStrategy": "merge-commit", "updateNotScheduled": true },
+    {
+      "description": "Wait three days before minor and patch GitHub Actions updates",
+      "matchManagers": ["github-actions"],
+      "matchDepTypes": ["action", "workflow"],
+      "matchUpdateTypes": ["minor", "patch"],
+      "minimumReleaseAge": "3 days"
+    },
+    {
+      "description": "Hold each package replacement in a separate PR for review",
+      "matchUpdateTypes": ["replacement"],
+      "automerge": false,
+      "groupName": null
+    },
+    {
+      "description": "Require human review for GitHub Actions pins and digest refreshes",
+      "matchManagers": ["github-actions"],
+      "matchUpdateTypes": ["digest", "pinDigest", "pin"],
+      "automerge": false,
+      "groupName": null
+    }
+  ]
+}

@@ -126,7 +126,7 @@ class Fixture:
         self.head = self.git("rev-parse", "HEAD").strip()
 
     def event(self):
-        repo = {"id": ENTRY["repository_id"], "full_name": ENTRY["repository"]}
+        repo = {"id": ENTRY["repository_id"], "full_name": ENTRY["repository"], "fork": False}
         return {"repository": repo, "number": 1, "pull_request": {
             "base": {"repo": repo, "ref": self.branch, "sha": self.base},
             "head": {"repo": repo, "ref": "dev" if self.branch == "main" else "feature/docs", "sha": self.head}}}
@@ -178,6 +178,22 @@ class AdmissionTests(unittest.TestCase):
         self.assertNotIn("AGENTS.md", texts)  # Canonical text is checked once.
         self.assertNotIn("CLAUDE.md", texts)
         self.assertFalse(baseline.policy.incomplete_baseline(baseline.policy.baseline_statuses(self.fixture.root)))
+
+    def test_active_documentation_fork_requires_only_the_discovery_marker(self):
+        event = self.fixture.event()
+        event["repository"]["fork"] = True
+        event_path = Path(self.temp.name) / "event.json"
+        event_path.write_text(json.dumps(event))
+        with patch.dict(os.environ, {"GITHUB_EVENT_PATH": str(event_path)}):
+            with self.assertRaisesRegex(ValueError, "require the Renovate fork marker"):
+                baseline.admit_tree(self.fixture.root, self.fixture.head)
+            self.fixture.write("renovate.json", '{"forkProcessing":"enabled"}')
+            self.fixture.commit()
+            baseline.admit_tree(self.fixture.root, self.fixture.head)
+            self.fixture.write("renovate.json", '{"forkProcessing":"enabled","enabled":false}')
+            self.fixture.commit()
+            with self.assertRaisesRegex(ValueError, "only the Renovate fork marker"):
+                baseline.admit_tree(self.fixture.root, self.fixture.head)
 
     def test_declared_json_is_data_not_an_additional_required_input(self):
         for name in baseline.DATA_PATHS:
@@ -309,6 +325,15 @@ class AdmissionTests(unittest.TestCase):
                     api.live["head"]["ref"] = event["pull_request"]["head"]["ref"] = "task/ordinary"
                 with self.assertRaises(ValueError):
                     baseline.prove_pr(api, event, ENTRY)
+
+    def test_bootstrap_requires_ordinary_admission_to_main(self):
+        fixture = Fixture(Path(self.temp.name) / "hotfix", branch="main")
+        event = fixture.event()
+        api = FakeApi(fixture)
+        for head in ("hotfix/site", "revert/site"):
+            api.live["head"]["ref"] = event["pull_request"]["head"]["ref"] = head
+            with self.subTest(head=head), self.assertRaisesRegex(ValueError, "documentation bootstrap requires ordinary admission"):
+                baseline.prove_pr(api, event, ENTRY)
 
     def test_main_refuses_stale_or_weaker_evidence_and_application_input(self):
         cases = [("head", "moved"), ("base", "base branch moved"),
@@ -669,6 +694,39 @@ class ApplicationTests(unittest.TestCase):
         self.addCleanup(self.temp.cleanup)
         self.directory = Path(self.temp.name)
         self.f = ApplicationFixture(self.directory / 'consumer')
+
+    def test_hotfix_checks_the_protected_base_without_a_dev_tip(self):
+        self.f.branch = "main"
+        event = self.f.event()
+        api = FakeApi(self.f)
+        api.live["head"]["ref"] = event["pull_request"]["head"]["ref"] = "hotfix/site"
+        for author in ({"login": "forgingalpha-agent-credential[bot]", "type": "Bot", "id": 301467149},
+                       {"login": "human", "type": "User", "id": 42}):
+            with self.subTest(author=author), patch.dict(api.live, user=author):
+                api.reads.clear()
+                self.assertEqual(baseline.prove_pr(api, event, self.f.entry), ("main", self.f.base, self.f.head))
+                self.assertEqual(api.reads, [f'/repos/{self.f.entry["repository"]}/pulls/1',
+                                             f'/repos/{self.f.entry["repository"]}/branches/main'])
+        with patch.object(api, "get", side_effect=[api.live, {"name": "main", "protected": False,
+                                                             "commit": {"sha": self.f.base}}]):
+            with self.assertRaisesRegex(ValueError, "protected main"):
+                baseline.prove_pr(api, event, self.f.entry)
+
+    def test_application_common_distinguishes_hotfixes_from_security_projections(self):
+        self.f.branch = "main"
+        event = self.f.event()
+        event["repository"]["default_branch"] = "dev"
+        plan = self.f.plan()
+        verifier = baseline.source_script("actions/security-patch/scripts/security_patch.py") + [
+            "verify-ci-admission", "--repository", self.f.entry["repository"],
+            "--pull-request", str(event["number"]), "--target-branch", "main"]
+        with patch.object(baseline.policy, "incomplete_baseline", return_value=[]):
+            for head, expected in (("hotfix/site", []), ("revert/site", []), ("task/site", [verifier])):
+                event["pull_request"]["head"]["ref"] = head
+                with self.subTest(head=head), patch.object(baseline, "checked") as checked:
+                    baseline.application_common(self.f.root, event, self.f.entry, FakeApi(self.f), plan)
+                    proofs = [call.args[0] for call in checked.call_args_list if "verify-ci-admission" in call.args[0]]
+                    self.assertEqual(proofs, expected)
 
     def test_website_browser_requires_reviewed_selection_and_tracked_site_inputs(self):
         self.f.entry['components'][0]['website_browser'] = False
@@ -1155,7 +1213,8 @@ class ApplicationTests(unittest.TestCase):
             self.assertEqual(sum(owner in command for command in joined), 1, owner)
         self.assertFalse(any('lint_markdown.mjs' in command for command in joined))
         self.assertFalse(any('verify-ci-admission' in command for command in joined))
-        self.assertTrue(any('--default-branch dev' in command for command in joined))
+        for owner in ('check_dependabot_coverage.py', 'validate_update_ownership.py'):
+            self.assertIn('--default-branch dev', next(command for command in joined if owner in command))
         for (argv, cwd, *rest), _ in calls:
             self.assertIn(cwd, (self.f.root, baseline.SOURCE))
 
