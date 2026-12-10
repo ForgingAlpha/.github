@@ -300,7 +300,6 @@ Verify the restored effective rules.
   and awaits human review, including SHA changes caused by a moving `# v4` tag.
   Check that each package replacement also opens a separate PR for human review.
   Open dev PRs may rebase after the window.
-  Use `"dependencyDashboardApproval": true` to hold only new routine proposals.
   Revalidate the release batch if a Renovate merge advances `dev` during a hold. To freeze
   production, hold the promotion PR for the adopted release route. Review the dependency changes
   on each required promotion PR. On direct-release sites, verify CodeQL, Copilot review and the

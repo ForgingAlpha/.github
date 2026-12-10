@@ -174,12 +174,13 @@ class UpdateOwnershipTest(unittest.TestCase):
             with self.subTest(changes=changes), self.assertRaises(update_ownership.OwnershipError):
                 update_ownership.validate_dev_preset(changed)
 
-    def test_dev_wrapper_can_hold_new_proposals_but_cannot_disable_renovate(self):
+    def test_dev_wrapper_rejects_repository_update_controls(self):
         wrapper = {"extends": [update_ownership.DEV_PRESET]}
-        for extra in ({}, {"$schema": "url"}, {"forkProcessing": "enabled"}, {"dependencyDashboardApproval": True}):
+        for extra in ({}, {"$schema": "url"}, {"forkProcessing": "enabled"}):
             update_ownership.validate_renovate(dict(wrapper, **extra), "dev")
         for extra in ({"baseBranchPatterns": ["dev"]}, {"packageRules": []}, {"enabled": False}, {"enabled": True}, {"enabled": 0},
-                      {"dependencyDashboardApproval": False}, {"dependencyDashboardApproval": 1}, {"$schema": {}},
+                      {"dependencyDashboardApproval": True}, {"dependencyDashboardApproval": False}, {"dependencyDashboardApproval": 1},
+                      {"prCreation": "approval"}, {"schedule": ["* * * * 1"]}, {"$schema": {}},
                       {"vulnerabilityAlerts": {"enabled": False}}, {"automerge": False}):
             with self.subTest(extra=extra), self.assertRaises(update_ownership.OwnershipError):
                 update_ownership.validate_renovate(dict(wrapper, **extra), "dev")

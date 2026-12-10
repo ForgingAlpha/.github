@@ -89,10 +89,11 @@ def admitted_preset(config: dict[str, Any]) -> str | None:
 
 
 def validate_dev_wrapper(config: dict[str, Any]) -> None:
-    if set(config) - {"extends", "$schema", "forkProcessing", "dependencyDashboardApproval"}:
-        raise OwnershipError("renovate-dev wrapper contains forbidden policy overrides")
-    if not isinstance(config.get("$schema", ""), str) or config.get("dependencyDashboardApproval", True) is not True:
-        raise OwnershipError("renovate-dev requires a schema string and dependencyDashboardApproval: true when supplied")
+    unexpected = set(config) - {"extends", "$schema", "forkProcessing"}
+    if unexpected:
+        raise OwnershipError(f"renovate-dev wrapper contains forbidden policy overrides: {', '.join(sorted(unexpected))}")
+    if not isinstance(config.get("$schema", ""), str):
+        raise OwnershipError("renovate-dev requires a schema string when supplied")
 
 
 def validate_renovate(config: dict[str, Any], base: str) -> str:

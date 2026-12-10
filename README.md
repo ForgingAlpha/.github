@@ -1836,8 +1836,8 @@ To enable Renovate's own eligible merges into `dev`, qualify the protected `dev`
 ```
 
 The dev preset owns the base selection, the non-dev guard and the two PR types
-(routine and security). Alongside the preset and fork setting, the wrapper permits an optional `$schema` string
-and `"dependencyDashboardApproval": true` to hold new routine proposals for dashboard approval.
+(routine and security). The wrapper permits only `extends`, an optional `$schema` string and
+`"forkProcessing": "enabled"`. Renovate proposes eligible routine updates without Dashboard approval.
 CI rejects `"enabled": false` on every route. To freeze production,
 hold the promotion PR for the adopted release route.
 

@@ -122,7 +122,7 @@ class CheckDependabotCoverageTest(unittest.TestCase):
     def test_only_valid_dev_wrappers_cover_surfaces_without_dependabot(self):
         good = "local>ForgingAlpha/.github:renovate-dev"
         self.write_text("tests/browser/package.json", "{}")
-        for options in ({}, {"$schema": "url"}, {"dependencyDashboardApproval": True}):
+        for options in ({}, {"$schema": "url"}, {"forkProcessing": "enabled"}):
             self.write_text("renovate.json", json.dumps({"extends": [good], **options}))
             with redirect_stdout(io.StringIO()) as output:
                 self.assertEqual(checker.main(["--root", str(self.root), "--default-branch", "dev"]), 0)
@@ -136,7 +136,8 @@ class CheckDependabotCoverageTest(unittest.TestCase):
             self.write_text("renovate.json", raw)
             self.assertTrue(self.validate())
         for options in ({"enabled": False}, {"enabled": False, "ignorePaths": ["**"], "automerge": True},
-                        {"packageRules": []}, {"enabled": True}, {"dependencyDashboardApproval": 1}):
+                        {"packageRules": []}, {"enabled": True}, {"dependencyDashboardApproval": True},
+                        {"dependencyDashboardApproval": 1}):
             with self.subTest(options=options):
                 self.write_text("renovate.json", json.dumps({"extends": [good], **options}))
                 self.assertTrue(self.validate())
