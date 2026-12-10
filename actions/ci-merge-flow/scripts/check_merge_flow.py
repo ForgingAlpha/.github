@@ -56,6 +56,8 @@ def operation(route, base, head, same_repository, *, emergency_allowed=False):
     if base == "dev":
         require(head not in PERSISTENT, "development requires a nonpersistent task branch")
         return "task"
+    require(base != "main" or not head.startswith("dependabot/"),
+            "Dependabot PR targets main on a dev-first route. Apply the fix in a PR against dev.")
     require(route != "development", "production route has not been activated for this repository")
     if route == "staged" and base == "staging":
         require(same_repository and head not in PERSISTENT, "staging requires a release-owner promotion task")

@@ -136,6 +136,7 @@ and the repository ID is enrolled in `emergency-main` in `actions/ci-merge-flow/
 
 ## Security Classification And Projection
 
+- Check the repository default and the adopted release route. On a dev-first route with a `main` default, verify the fix lands in `dev` before promotion and the original Dependabot PR stays unmerged. With a `dev` default, verify the deployed dependency version after promotion even if the alert has closed. For an urgent fix, verify Leo's emergency merge and the catch-up PR into `dev` under REQ-027.
 - Resolve the protected security source target under REQ-013 and qualify its
   actual caller, proof and observation path before enrollment. The governing
   direct-main path does not establish an implemented or qualified direct-source
@@ -158,7 +159,7 @@ and the repository ID is enrolled in `emergency-main` in `actions/ci-merge-flow/
   result only when classification proves a lockfile-only patch and the trusted check's output
   and sole PR pointer match the specified no-configurations-found condition. [REQ-013](../README.md#req-013---immediate-security-updates)
 - For a `dev` source, verify designated human review of the exact head before Leo personally
-  merges the PR. Leo reviews and merges a `main` source. Verify the source merge has ordered
+  merges the PR. On a main-only route, Leo reviews and merges the `main` source. Verify the source merge has ordered
   parents `[classified base, head]` and the classified head tree. Record the actual merge actor
   and time. Later unrelated `dev` movement is allowed for a separate-dev source.
 
@@ -189,7 +190,7 @@ projection observer recognizes a human source merge or a qualified historical na
 
 ### Direct-main source observation
 
-- An eligible default-main security source is the production proposal; require
+- On a main-only route, the eligible default-main security source is the production proposal. Verify
   its source classification, exact-patch proof, strict current-base CI/CodeQL,
   exact human approval and an attributed source merge under REQ-024. Do not create a second source merge,
   projection PR or projection attestation.

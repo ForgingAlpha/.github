@@ -168,6 +168,17 @@ print(json.dumps(result))
             GUARD.operation("development", "main", "hotfix/x", True)
         self.assertEqual(GUARD.operation("main-only", "main", "hotfix/x", True), "task")
 
+    def test_native_dependabot_pr_follows_the_adopted_route(self):
+        head = "dependabot/npm_and_yarn/example-2"
+        for route in ("development", "direct", "staged"):
+            with self.subTest(route=route):
+                result, proof = self.run_action(route=route, target="main", head=head, verifier=0)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("Apply the fix in a PR against dev", result.stderr)
+                self.assertEqual(proof, [])
+                self.expect(True, route=route, target="dev", head=head)
+        self.expect(True, route="main-only", target="main", head=head)
+
     def test_security_projection_uses_exact_existing_verifier(self):
         expected = ["verify-ci-admission", "--repository", SITE, "--pull-request", "7", "--target-branch", "main"]
         for route in ("direct", "staged"):

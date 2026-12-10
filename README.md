@@ -79,7 +79,7 @@ automation without copying workflow logic between repositories.
   projects only the exact independently
   verified dependency patch from its merged `dev` security change onto the
   current production base. It never carries unrelated unreleased `dev` work.
-  Direct security proposals to `main` retain the same source-classification and
+  On main-only routes, security proposals to `main` retain the same source-classification and
   patch-proof obligations, required checks and exact human approval without
   inventing a second source merge or cross-branch projection.
 - Static and cross-cutting checks run once; parallel test lanes remain lean.
@@ -408,8 +408,14 @@ OSV remediation stays disabled. Production follows the reviewed promotion in REQ
 
 On the Dependabot security route, Dependabot SHALL be able to open a separate proposal as soon as a supported
 security fix is available, on any day, without a normal release age or weekly
-batch window. Security-only Dependabot proposals MAY target the repository's
-protected default `main` directly, including when a separate `dev` exists. Every eligible security
+batch window. Native Dependabot security PRs open only against the repository's default branch.
+`target-branch` redirects version updates only. [GitHub Docs](https://docs.github.com/en/code-security/concepts/supply-chain-security/dependabot-pull-requests#pull-requests-for-security-updates)
+
+On a dev-first route with `main` as the default, leave the native PR unmerged. Apply the same fix in a reviewed PR against `dev` and promote it through the adopted release route.
+With `dev` as the default, merging the checked Dependabot PR into `dev` can close the alert while production still runs the vulnerable version. After promotion, verify the fixed dependency in the deployed `main` revision.
+For an urgent production fix in a repository enrolled in `emergency-main`, Leo reviews and merges the fix-only PR into `main`. The App then opens the catch-up PR into `dev` under REQ-027. Never auto-merge to `main`.
+
+Main-only repositories retain their reviewed direct-to-`main` route. Every eligible security
 source proposal, targeting protected `main` or `dev`, SHALL satisfy the common
 classification, exact-patch, current-base, CI and applicable CodeQL obligations below.
 REQ-024 requires designated human review of the exact head on `dev` and Leo's review and merge on `main`. Direct-to-main delivery SHALL NOT require a second source merge or a
@@ -1886,7 +1892,7 @@ its disposable-code duty. A bot PR or passing CI alone cannot fulfill these duti
 
 The dev preset targets only `dev`. Weekly presets target the observed default.
 Independently qualify the protected default branch for Dependabot security proposals.
-Leo reviews and merges each Dependabot PR to `main`. For a repository with protected
+Follow REQ-013 when the native PR targets `main` on a dev-first route. For a repository with protected
 `dev` and a different default, the current `ci-update-ownership` validator still
 requires a `dev` default. Qualify support for the separate targets before adopting the
 wrapper there. The organization rulesets apply to its protected `dev` at cutover.
