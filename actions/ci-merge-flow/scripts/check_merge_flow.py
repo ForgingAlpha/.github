@@ -20,9 +20,10 @@ def require(condition, reason):
         raise ValueError(reason)
 
 
-def assigned_route(repository_id):
+def release_policy(repository_id):
     catalog = json.loads((ACTION / "routes.json").read_bytes())
-    require(isinstance(catalog, dict) and set(catalog) == ROUTES, "invalid release-route catalog")
+    require(isinstance(catalog, dict) and set(catalog) == ROUTES | {"emergency-main"}, "invalid release-route catalog")
+    emergency = catalog.pop("emergency-main")
     assignments = {}
     for route, identities in catalog.items():
         require(isinstance(identities, list), "invalid route assignments")
@@ -31,10 +32,23 @@ def assigned_route(repository_id):
                     "invalid or duplicate repository assignment")
             assignments[identity] = route
     require(repository_id in assignments, "repository has no reviewed release-route assignment")
-    return assignments[repository_id]
+    require(isinstance(emergency, list)
+            and all(type(identity) is int and assignments.get(identity) in {"direct", "staged"} for identity in emergency)
+            and len(emergency) == len(set(emergency)), "invalid emergency-main enrollment")
+    return assignments[repository_id], repository_id in emergency
 
 
-def operation(route, base, head, same_repository):
+def assigned_route(repository_id):
+    route, _ = release_policy(repository_id)
+    return route
+
+
+def admission(repository_id, base, head, same_repository):
+    route, emergency_allowed = release_policy(repository_id)
+    return route, operation(route, base, head, same_repository, emergency_allowed=emergency_allowed)
+
+
+def operation(route, base, head, same_repository, *, emergency_allowed=False):
     require(route in ROUTES and base in PERSISTENT, "unknown release route or target")
     if route == "main-only":
         require(base == "main" and head not in PERSISTENT, "shared tooling requires a task PR to main")
@@ -52,7 +66,7 @@ def operation(route, base, head, same_repository):
         return "promotion"
     require(base == "main" and head not in PERSISTENT and same_repository,
             "source and target branches do not follow the assigned release route")
-    if HOTFIX_REF.fullmatch(head):
+    if emergency_allowed and HOTFIX_REF.fullmatch(head):
         return "hotfix"
     return "verify-projection"
 
@@ -103,8 +117,7 @@ def main():
             "head repository name and ID disagree")
     require(subprocess.run(["git", "check-ref-format", "refs/heads/" + head], check=False).returncode == 0,
             "invalid PR head ref")
-    route = assigned_route(repo_id)
-    action = operation(route, base, head, (head_repo, head_id) == (repo, repo_id))
+    route, action = admission(repo_id, base, head, (head_repo, head_id) == (repo, repo_id))
     if action != "task":
         subjects = (("head", head_repo, head_id, head, env["HEAD_SHA"]),
                     ("base", base_repo, base_id, base, env["BASE_SHA"]))

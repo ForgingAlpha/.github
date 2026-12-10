@@ -47,7 +47,7 @@ automation without copying workflow logic between repositories.
   on `dev` before that route is ready. Shared tooling retains its adopted route.
   Every protected merge requires complete applicable checks and the procedure in REQ-024.
   Renovate merges its own eligible dependency PRs into `dev`. Dependabot security PRs
-  into `dev` require designated team approval. Every change to `main` requires a PR that Leo reviews and merges.
+  into `dev` require designated human review of the exact head and Leo's personal merge. Every change to `main` requires a PR that Leo reviews and merges.
   Branch existence and repository names confer no
   release authority.
 
@@ -415,7 +415,7 @@ batch window. Security-only Dependabot proposals MAY target the repository's
 protected default `main` directly, including when a separate `dev` exists. Every eligible security
 source proposal, targeting protected `main` or `dev`, SHALL satisfy the common
 classification, exact-patch, current-base, CI and applicable CodeQL obligations below.
-REQ-024 requires designated team approval on `dev` and Leo's review and merge on `main`. Direct-to-main delivery SHALL NOT require a second source merge or a
+REQ-024 requires designated human review of the exact head on `dev` and Leo's review and merge on `main`. Direct-to-main delivery SHALL NOT require a second source merge or a
 cross-branch production projection. Ordinary admission SHALL NOT represent any
 proposal as classified or projected security evidence.
 
@@ -828,7 +828,7 @@ protected `dev` base. Every required check on the current revision and base, inc
   `local>ForgingAlpha/.github:renovate-dev`. This includes majors, each in a separate PR
   after the 30-day minimum release age. Renovate SHALL use the PR merge API with a merge
   commit. REQ-012 requires human review for GitHub Actions pins, digest refreshes and package replacements.
-- Dependabot security PRs SHALL satisfy REQ-013 and receive designated team approval of
+- Dependabot security PRs SHALL satisfy REQ-013 and receive designated human review of
   the exact head. Leo personally merges the approved PR. Dependabot's bypass applies only when
   Dependabot is the acting identity. GitHub retired the `@dependabot merge` command on
   January 27, 2026. [GitHub changelog](https://github.blog/changelog/2026-01-27-changes-to-github-dependabot-pull-request-comment-commands/)
@@ -844,8 +844,8 @@ The following table is the complete bypass list for each twin.
 | Mend Renovate (`Integration`, `2740`) | `pull_request` | `pull_request` |
 | Dependabot (`Integration`, `29110`) | `pull_request` | `pull_request` |
 
-Organization admins are human reviewers. The PR-only admin row lets Leo review and
-merge a `dev` PR without GitHub requiring a separate team approval. The exemption applies
+Organization admins are human reviewers. On `dev`, designated human review can come from the
+`human-approvers` team or from an organization admin reviewing the exact head through the PR-only admin row. The exemption applies
 only to the update restriction. No agent App receives either bypass.
 Leo SHALL export both twins, compare their selectors, rules and complete actor lists with
 these settings, and record both new ruleset IDs. Verify overlap on a repository with `dev`
@@ -1038,16 +1038,17 @@ Every change to `main` requires a PR that Leo reviews and merges.
 | Commercial application designated for paid production | Task to `dev`, fixed reviewed release candidate to protected `staging`, then same-repository protected `staging` to protected `main`. |
 | Main-only shared tooling | Nonpersistent task to protected `main`. |
 
-The emergency exception operates under ASR-AUTH-005 as amended by the production hotfix route.
-On direct and staged routes, where the repository's adopted release route permits it,
-the `forgingalpha-agent-credential` GitHub App SHALL author the PR to `main`
+ASR-AUTH-005 currently requires urgent fixes to follow the adopted release route.
+Enrollment in `emergency-main` in `actions/ci-merge-flow/routes.json` SHALL require an amendment to
+ASR-AUTH-005 permitting the exception and adoption by the repository owner on a direct or staged route.
+The list is empty. For an enrolled repository, the `forgingalpha-agent-credential` GitHub App SHALL author the PR to `main`
 from a same-repository `hotfix/<slug>` or `revert/<slug>` branch.
 Leo SHALL review and merge the PR under the usual production gates. The App SHALL
 then open a PR to `dev` from a temporary `backmerge/<slug>` cut from the resulting
 `main`. Merge it before the next promotion from `dev` toward `main`.
 
 A security fix SHALL reach `main` within 7 calendar days of landing in `dev` (the default until Leo sets another).
-Use the permitted hotfix route if the next promotion would miss the deadline.
+If the next promotion would miss the deadline, use an authorized security projection or, where enrolled, the emergency route.
 
 Before the first paid production release, qualify the commercial application's
 actual staging environment and release route. The accountable release owner
@@ -1072,7 +1073,8 @@ Verify the exact protected source tip and target for promotions. Refuse persiste
 sources as development tasks, forks masquerading as promotion branches, stale
 releases and unproved repairs. Qualify a new paid route on its actual consumer
 before allowing production release.
-Exercise both emergency head prefixes against `main` on the direct and staged routes.
+Exercise both emergency head prefixes against `main` with enrolled and unenrolled direct and staged fixtures.
+Verify unenrolled repositories still require the exact security-projection proof for either prefix.
 Verify admission checks the live same-repository PR and protected base tip, and rejects
 forks and emergency admission to `staging`. Check the PR record for App authorship
 and Leo's review and merge of the exact revision. Verify the App opened the back-merge
@@ -1256,7 +1258,7 @@ or change a hosted branch or environment.
 
 Ordinary task branches can target dev on a development, direct or staged route.
 Renovate merges its own eligible updates into protected dev. Dependabot security PRs
-require designated team approval under REQ-024. The governance repository, `.github`
+require designated human review of the exact head under REQ-024. The governance repository, `.github`
 and a private shared-tooling repository follow the main-only route. Leo reviews and
 merges each task PR against main. A direct site release binds the current same-repository
 dev commit and the current protected main base. Staging is reserved for products
@@ -1270,8 +1272,8 @@ back to dev before the next batch. The operator qualifies affected release,
 security, push-event and protection consumers before activation.
 
 For a production incident, roll back the Cloudflare Workers deployment first.
-Every push to `main` redeploys, so merge the emergency PR before anything else lands
-there. CI checks the open PR's repository identities, refs and commits and the
+Every push to `main` redeploys. In a repository enrolled in `emergency-main`, merge the emergency PR
+before anything else lands there. CI checks the open PR's repository identities, refs and commits and the
 protected `main` tip. The App authors both PRs so Leo can approve them. GitHub's
 **Revert** button creates `revert-<n>-<branch>`, which the emergency check does
 not admit. The App uses `revert/<slug>`. To reconcile with `dev`, update the

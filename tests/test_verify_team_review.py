@@ -489,6 +489,12 @@ class DevRulesetExportTests(unittest.TestCase):
                         "conditions": {"repository_name": repos, "ref_name": originals}, "bypass_actors": [admin]}
             twin = dict(original, name=name, conditions={"repository_name": repos, "ref_name": dev},
                         bypass_actors=[*apps, admin])
+            def compare_pair(source, candidate, expected):
+                with self.subTest(name=name, source=source, candidate=candidate):
+                    result = subprocess.run(["jq", "-es", "-f", str(compare)], capture_output=True, text=True,
+                                            input=json.dumps(source) + "\n" + json.dumps(candidate))
+                    self.assertEqual(result.returncode == 0, expected, result.stderr)
+
             cases = [(twin, True), (dict(twin, bypass_actors=apps), False),
                      (dict(twin, bypass_actors=[*apps, dict(admin, bypass_mode="always")]), False),
                      (dict(twin, bypass_actors=[*apps, admin, admin]), False),
@@ -498,7 +504,22 @@ class DevRulesetExportTests(unittest.TestCase):
                      (dict(twin, rules=[*twin["rules"], {"type": "deletion"}]), False),
                      (dict(twin, conditions=original["conditions"]), False)]
             for candidate, expected in cases:
-                with self.subTest(name=name, candidate=candidate):
-                    result = subprocess.run(["jq", "-es", "-f", str(compare)], capture_output=True, text=True,
-                                            input=json.dumps(original) + "\n" + json.dumps(candidate))
-                    self.assertEqual(result.returncode == 0, expected, result.stderr)
+                compare_pair(original, candidate, expected)
+            for subject in (original, twin):
+                for selector, value, expected in (
+                        ("repository_name", dict(repos, protected=False), True),
+                        ("repository_name", dict(repos, protected=True), False),
+                        ("repository_name", dict(repos, protected=None), False),
+                        ("repository_name", dict(repos, include=["alpha-platform"]), False),
+                        ("repository_name", dict(repos, exclude=["alpha-platform"]), False),
+                        ("ref_name", dict(subject["conditions"]["ref_name"], exclude=["refs/heads/dev"]), False)):
+                    changed = dict(subject, conditions=subject["conditions"] | {selector: value})
+                    if subject is original:
+                        compare_pair(changed, twin, expected)
+                    else:
+                        compare_pair(original, changed, expected)
+            for missing in originals["include"]:
+                refs = [ref for ref in originals["include"] if ref != missing]
+                trimmed = dict(original["conditions"], ref_name={"include": refs, "exclude": []})
+                compare_pair(dict(original, conditions=trimmed), twin, False)
+            compare_pair(dict(original, bypass_actors=[]), twin, False)

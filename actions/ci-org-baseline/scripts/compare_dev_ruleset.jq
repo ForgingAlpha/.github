@@ -12,6 +12,12 @@ def org_branch:
   and ((has("source") | not) or .source == "ForgingAlpha")
   and ((has("source_type") | not) or .source_type == "Organization");
 
+def targets($refs):
+  .conditions
+  | if .repository_name.protected == false then del(.repository_name.protected) else . end
+  | .ref_name.include |= sort
+  | . == {repository_name: {include: ["~ALL"], exclude: []}, ref_name: {include: $refs, exclude: []}};
+
 if length != 2 then error("supply the original export and its twin") end
 | .[0] as $original | .[1] as $twin
 | ({"main-dev-human-review": [25795345, "dev-human-review", "pull_request", "pull_request"],
@@ -21,11 +27,11 @@ if length != 2 then error("supply the original export and its twin") end
 | ($admin + [["Integration", 2740, "pull_request"], ["Integration", 29110, "pull_request"]] | sort) as $expected
 | (($original | has("id") | not) or $original.id == $id)
   and ($original | org_branch)
+  and ($original | targets(["refs/heads/dev", "refs/heads/main", "refs/heads/staging"]))
   and (($original | actors) == $admin)
   and ($original.rules | type == "array")
   and ([$original.rules[].type] == [$rule_type])
   and ($twin.name == $name and ($twin | org_branch))
-  and ($twin.conditions == {repository_name: {include: ["~ALL"], exclude: []},
-                            ref_name: {include: ["refs/heads/dev"], exclude: []}})
+  and ($twin | targets(["refs/heads/dev"]))
   and ($twin.rules == $original.rules)
   and (($twin | actors) == $expected)

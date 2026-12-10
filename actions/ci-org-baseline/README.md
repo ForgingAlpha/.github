@@ -266,7 +266,7 @@ The common job runs the following once, before product jobs, with exact head/bas
    runtime data validation. Rust workspace metadata verification is a
    mandatory static-job obligation after admitted setup; no Cargo runs in admission.
 2. Use the trusted product declaration and the shared release decision below for
-   schema-2 application admission, including the emergency route to main and the
+   schema-2 application admission, including the explicitly enrolled emergency route to main and the
    exact security-projection exception. Pass the original event to the guard.
    Documentation-bootstrap entries require
    ordinary admission and reject both exceptions.
@@ -421,12 +421,12 @@ its release additionally requires the owner's bound snapshot and active claim.
 Keep staging admission closed until that proof is qualified. Nonpersistent
 tasks can target dev in advance of launch. See [Uniform proposal targets](../../README.md#uniform-proposal-targets).
 
-On direct and staged application routes, same-repository `hotfix/<slug>` and
-`revert/<slug>` heads into `main` skip the security verifier. Admission and
-finalization still verify the open PR's repository identities, refs and commits
-and the current protected `main` tip.
+Only a direct or staged repository listed in the trusted route catalog's `emergency-main` array
+can use the emergency route under REQ-027. The list is empty. On an enrolled route, admission
+and finalization verify the live `forgingalpha-agent-credential[bot]` author, same-repository
+`hotfix/<slug>` or `revert/<slug>` head, exact refs and commits, and the current protected `main` tip.
 
-Other same-repository nonpersistent heads into `main` require the complete
+All other same-repository nonpersistent heads into `main` on direct and staged routes require the complete
 machine-attested proof from `security_patch.py verify-ci-admission`. If the verifier,
 its permissions or the matching attestation is missing, admission fails. A staged
 dev-to-main ordinary shortcut does not fall through to an exemption based on

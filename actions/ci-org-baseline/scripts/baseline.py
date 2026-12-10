@@ -442,8 +442,7 @@ def prove_pr(api, event, entry):
     else:
         # The source ID assignment also governs documentation bootstrap. No checkout
         # metadata or product command can select the release path.
-        route = merge_flow().assigned_route(entry["repository_id"])
-        op = merge_flow().operation(route, pr["base"]["ref"], head_ref, same_repository=True)
+        route, op = merge_flow().admission(entry["repository_id"], pr["base"]["ref"], head_ref, same_repository=True)
         if entry["profile"] == "documentation-bootstrap":
             require(op in {"task", "promotion"}, "documentation bootstrap requires ordinary admission")
         if op == "hotfix":
@@ -963,8 +962,9 @@ def application_common(root, event, entry, api, plan):
         checked(source_script("actions/ci-alphaapps-policy/scripts/validate_codeowners_contract.py"), root, safe)
     else:
         team_configuration(api.rules(entry["repository"], plan["branch"]), entry["review_policy"])
-    operation = merge_flow().operation(plan["route"], plan["branch"], event["pull_request"]["head"]["ref"],
-                                     same_repository=True)  # prove_pr binds both repositories before this job.
+    # prove_pr binds the same-repository head before this job.
+    _, operation = merge_flow().admission(entry["repository_id"], plan["branch"], event["pull_request"]["head"]["ref"],
+                                          same_repository=True)
     if operation == "verify-projection":
         proof_env = clean_env()
         proof_env["GH_TOKEN"] = os.environ.get("GITHUB_TOKEN", "")

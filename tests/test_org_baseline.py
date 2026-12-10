@@ -680,6 +680,11 @@ class ApplicationTests(unittest.TestCase):
         self.f = ApplicationFixture(self.directory / 'consumer')
 
     def test_hotfix_checks_the_protected_base_without_a_dev_tip(self):
+        flow = baseline.merge_flow()
+        catalog = json.loads((flow.ACTION / "routes.json").read_bytes())
+        catalog["emergency-main"] = [self.f.entry["repository_id"]]
+        (self.directory / "routes.json").write_text(json.dumps(catalog))
+        self.enterContext(patch.object(flow, "ACTION", self.directory))
         self.f.branch = "main"
         event = self.f.event()
         api = FakeApi(self.f)
@@ -700,6 +705,26 @@ class ApplicationTests(unittest.TestCase):
                                                              "commit": {"sha": self.f.base}}]):
             with self.assertRaisesRegex(ValueError, "protected main"):
                 baseline.prove_pr(api, event, self.f.entry)
+
+    def test_application_common_checks_projection_unless_this_repository_is_enrolled(self):
+        self.f.branch = "main"
+        event = self.f.event()
+        event["repository"]["default_branch"] = "dev"
+        flow = baseline.merge_flow()
+        catalog = json.loads((flow.ACTION / "routes.json").read_bytes())
+        plan = self.f.plan()
+        expected = ["verify-ci-admission", "--repository", self.f.entry["repository"],
+                    "--pull-request", str(event["number"]), "--target-branch", "main"]
+        with patch.object(flow, "ACTION", self.directory), patch.object(baseline.policy, "incomplete_baseline", return_value=[]):
+            for enrolled in ([], [self.f.entry["repository_id"]]):
+                (self.directory / "routes.json").write_text(json.dumps(catalog | {"emergency-main": enrolled}))
+                for head in ("hotfix/site", "revert/site"):
+                    event["pull_request"]["head"]["ref"] = head
+                    with self.subTest(enrolled=enrolled, head=head), patch.object(baseline, "checked") as checked:
+                        baseline.application_common(self.f.root, event, self.f.entry, FakeApi(self.f), plan)
+                        proofs = [call.args[0] for call in checked.call_args_list if "verify-ci-admission" in call.args[0]]
+                        self.assertEqual(proofs, [] if enrolled else [
+                            baseline.source_script("actions/security-patch/scripts/security_patch.py") + expected])
 
     def test_website_browser_requires_reviewed_selection_and_tracked_site_inputs(self):
         self.f.entry['components'][0]['website_browser'] = False

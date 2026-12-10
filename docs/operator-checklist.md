@@ -81,7 +81,8 @@ python3 -I -B actions/native-auto-merge/observe.py OWNER/REPO PR_NUMBER MERGE_CO
 
 ### Emergency route to main
 
-Use these steps on a direct or staged route where the repository's adopted release route permits it.
+Use these steps only after ASR-AUTH-005 authorizes the exception, the repository owner adopts it
+and the repository ID is enrolled in `emergency-main` in `actions/ci-merge-flow/routes.json`.
 
 1. Leo rolls back the Cloudflare Workers deployment first. Every push to `main` redeploys,
    so merge the revert or hotfix before anything else lands on `main`.
@@ -96,7 +97,7 @@ Use these steps on a direct or staged route where the repository's adopted relea
    next promotion from `dev` toward `main`.
 
 Promote a security fix to `main` within 7 calendar days of landing in `dev` (the default until Leo sets another).
-The alert can close at the `dev` merge. Use the permitted hotfix route if the next promotion would miss the deadline.
+The alert can close at the `dev` merge. If the next promotion would miss the deadline, use an authorized security projection or, where enrolled, the emergency route.
 
 ## Shared Checks, Main Source And Recovery
 
@@ -155,7 +156,7 @@ The alert can close at the `dev` merge. Use the permitted hotfix route if the ne
   preserves its completion time and cannot manufacture pre-merge evidence.
 - The source merge must have ordered parents `[classified base, head]`
   and the classified head tree. Record the actual merge actor and time. For a `dev`
-  source, require designated team approval of the exact head before a human merges
+  source, verify designated human review of the exact head before Leo personally merges
   the PR. Leo reviews and merges a
   `main` source. Classification and required exact-head CI/CodeQL precede that merge. Later unrelated `dev` movement is allowed for a
   separate-dev source.
@@ -241,14 +242,16 @@ projection observer recognizes a human source merge or a qualified historical na
    and both twins apply to `dev`, with team `20299307` required for all files. On the other
    repository, neither twin may apply to an existing branch. Compare existing `main` and
    `staging` protections with the exports and check selectors for absent branches.
-   Check thread resolution and CI (`18680561`), strict CI, the required workflow and merge
-   commits where applicable (`29025418`), and deletion and force-push protection (`14931744`).
-   Verify neither App can bypass these controls or scanning.
+   On every existing `dev` branch, check that rules independent of the twins require thread resolution
+   and CI (`18680561`). Verify neither App can bypass these controls, scanning or deletion and force-push
+   protection (`14931744`). Before enabling Renovate merges, also verify strict CI, the required workflow
+   and merge commits (`29025418` where applicable).
 7. Leo merges `.github` PR #149. Record one passing required `verify-team-review` run on
    an `alpha-platform` PR targeting `dev` under ruleset `28114805`, using the merged verifier.
    Keep the originals on `dev` throughout the pilot. The pre-#149 verifier requires `25795345`
    and the merged verifier requires the new review twin.
-8. After that run passes, remove only `refs/heads/dev` from `25795345` and `25795380`.
+8. After that run passes, confirm the independent controls in step 6 still cover every existing `dev`
+   branch, then remove only `refs/heads/dev` from `25795345` and `25795380`.
    Repeat the effective-rule checks. Confirm the twins supply review and update authority on
    `dev` and the originals retain the saved rules and actors on `main` and `staging`.
 
@@ -268,7 +271,7 @@ Verify the restored effective rules.
   and opens a security PR without a release age.
 - Confirm `allow_auto_merge` is off in repository settings and merge commits are available.
   Main-only shared repositories stay on the weekly policy.
-- Where the adopted route permits emergency PRs, have the App open a same-repository
+- In a repository enrolled in `emergency-main` under REQ-027, have the App open a same-repository
   test PR from `hotfix/check-<date>` into `main`. Record the passing CI merge-flow
   step and close the PR unmerged. Check that `revert/<slug>` uses the same route
   and that `backmerge/<slug>` targets `dev`.
