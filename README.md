@@ -66,7 +66,7 @@ automation without copying workflow logic between repositories.
   the protected, human-reviewed merge path. Cooled normal updates follow the repository's
   ordinary integration route through pull requests with exact-head CI. In repositories using `renovate-dev`,
   the Mend Renovate App may merge its own eligible PRs into `dev`. Leo reviews the
-  dependency changes at promotion and merges the PR to `main`.
+  dependency changes on each promotion PR required by the repository's adopted release route and merges it.
 - Dependabot supplies alerts. In repositories using `renovate-dev`, Dependabot security updates stay
   enabled until a hosted run shows Renovate opening a lockfile-only PR for a transitive npm alert.
   On the legacy security route, every eligible Dependabot proposal,
@@ -133,9 +133,9 @@ automation never executes untrusted pull-request code.
   be deferred. Main membership makes the resulting source active; execution
   observations do not add another activation decision.
 - Each normal update has one PR producer. During the `renovate-dev` pilot,
-  Renovate and Dependabot may both propose a security fix. Merge one correct fix
-  and close the duplicate. Dependabot handles remediation on the legacy security
-  route and has zero normal PR capacity.
+  Renovate and Dependabot may both propose a security fix. After one correct fix
+  merges, let the other updater close its obsolete PR. Dependabot handles remediation
+  on the legacy security route and has zero normal PR capacity.
 - On the Dependabot security route, urgency may bypass cooldown and release batching, never CI, source
   provenance, exact-patch verification, current-base verification, applicable scanning or
   the branch's merge procedure in REQ-024. Cross-branch projection additionally reconstructs only
@@ -497,10 +497,11 @@ source/projector App's public GitHub App ID for both source classification and
 projection writing. A consumer variable, workflow input, label, branch name, or
 pull-request field SHALL NOT select or override that trust identity. Each
 projection check's current App slug SHALL match the projection pull-request
-bot actor. The source merger and merge time SHALL be recorded as provider
-attribution. The source merger SHALL match the branch-specific procedure in REQ-024. An
-unidentified actor or unqualified automated source merge is ineligible. The App SHALL be dedicated to security automation; its
-private key SHALL NOT be available to a general agent launcher or any
+bot actor. Hosted rulesets restrict merge access. The source merge SHALL follow the
+branch-specific review and merge procedure in REQ-024. The observer SHALL record the
+source merger and merge time as provider attribution and reject an unidentified actor
+or unqualified automated source merge. The App SHALL be dedicated to security automation.
+Its private key SHALL NOT be available to a general agent launcher or any
 non-security workflow, and it SHALL have no persistent-branch merge bypass.
 Classification and projection operations SHALL NOT request or schedule a merge.
 Reconstruction from a completed source merge SHALL re-prove the exact pull
@@ -556,11 +557,10 @@ incomplete, capped, mismatched, or duplicate pull-request file enumeration.
 
 #### REQ-014 - Verified Security Delivery And Exact-SHA Deployment
 
-For `renovate-dev` sites, the `dev` to `main` promotion PR is the human review
-gate for dependency changes, including security fixes. CodeQL, Copilot review
-and the release browser matrix run on the promotion route. They do not run on
-`dev`. Leo merges the promotion and Workers Builds deploys only `main`.
-To freeze releases, hold the promotion PR.
+On each promotion PR required by the adopted release route, a human reviewer checks
+the `renovate-dev` dependency changes, including security fixes. Direct-release sites using
+this preset defer CodeQL, Copilot review and the release browser matrix until the `dev` to `main` promotion.
+Leo merges it and Workers Builds deploys only `main`. To freeze releases, hold the promotion PR.
 
 A projected security production pull request SHALL receive fresh strict `main`-target CI
 and CodeQL on its exact current head and base. Read-only verification SHALL
@@ -827,13 +827,15 @@ protected `dev` base. Every required check on the current revision and base, inc
   same-repository `renovate/**` branches into `dev` in repositories extending
   `local>ForgingAlpha/.github:renovate-dev`. This includes majors, each in a separate PR
   after the 30-day minimum release age. Renovate SHALL use the PR merge API with a merge
-  commit. REQ-012 requires human review for GitHub Actions pins, digest refreshes and package replacements.
+  commit and `platformAutomerge: false`. REQ-012 requires human review for GitHub Actions pins, digest refreshes and package replacements.
 - Dependabot security PRs SHALL satisfy REQ-013 and receive designated human review of
   the exact head. Leo personally merges the approved PR. Dependabot's bypass applies only when
   Dependabot is the acting identity. GitHub retired the `@dependabot merge` command on
   January 27, 2026. [GitHub changelog](https://github.blog/changelog/2026-01-27-changes-to-github-dependabot-pull-request-comment-commands/)
 
-After Leo merges the control-plane amendment to ASR-AUTH-006, he SHALL create two
+Leo SHALL first disable `allow_auto_merge` wherever enabled and keep it off in every repository.
+He then creates `renovate-branch-integrity` and merges the control-plane amendment to ASR-AUTH-006
+in that order. After the amendment merges, he SHALL create two
 active organization branch rulesets for all repositories (`~ALL`, no exclusions)
 on `refs/heads/dev` only. Copy the complete rules from each named original.
 The following table is the complete bypass list for each twin.
@@ -853,14 +855,15 @@ and check coverage on one without it. Leo then merges `.github` PR #149. Observe
 required `verify-team-review` run on an `alpha-platform` PR targeting `dev` using the merged
 verifier before removing only `refs/heads/dev` from `25795345` and `25795380`. During
 overlap the old verifier requires `25795345` and the merged verifier requires the review twin.
-Preserve the original protections on `main` and `staging`.
+Preserve the original protections on `main` and `staging`, including the `OrganizationAdmin`
+rows (`pull_request` on `25795345` and `exempt` on `25795380`). Every merge on either branch,
+including an administrator merge, requires exact-head `human-approvers` approval.
 
 Neither App may bypass thread resolution, CI, required workflows, scanning or branch safety.
 Keep those protections in separate rulesets, including `18680561`, `29025418` and `14931744`.
 Under `renovate-branch-integrity`, only Mend Renovate and organization admins MAY create or
-update `renovate/**`. Fix a broken update in a separate human-reviewed PR to `dev` and let
+update refs matching `refs/heads/renovate/**/*`. Fix a broken update in a separate human-reviewed PR to `dev` and let
 Renovate rebase. Merge queues SHALL remain disabled everywhere.
-Before creating any ruleset, Leo SHALL disable `allow_auto_merge` wherever enabled and keep it off in every repository. Renovate uses its own merge API call with `platformAutomerge: false`.
 
 Every protected merge outside the Renovate exception SHALL require an authorized human
 to approve its exact head. Leo SHALL personally perform each protected merge outside the Renovate exception.
@@ -1047,8 +1050,11 @@ Leo SHALL review and merge the PR under the usual production gates. The App SHAL
 then open a PR to `dev` from a temporary `backmerge/<slug>` cut from the resulting
 `main`. Merge it before the next promotion from `dev` toward `main`.
 
-A security fix SHALL reach `main` within 7 calendar days of landing in `dev` (the default until Leo sets another).
-If the next promotion would miss the deadline, use an authorized security projection or, where enrolled, the emergency route.
+On an active `direct` or `staged` production route, a security fix SHALL reach `main` within
+7 calendar days of landing in `dev` unless Leo sets another deadline. Bring the ordinary
+promotion forward if needed, with all required checks and reviews. Only a qualifying Dependabot
+fix can use the authorized security projection. A Renovate fix follows ordinary promotion
+unless the repository is enrolled in `emergency-main` and uses that procedure.
 
 Before the first paid production release, qualify the commercial application's
 actual staging environment and release route. The accountable release owner
@@ -1079,7 +1085,7 @@ Verify admission checks the live same-repository PR and protected base tip, and 
 forks and emergency admission to `staging`. Check the PR record for App authorship
 and Leo's review and merge of the exact revision. Verify the App opened the back-merge
 from the resulting `main` tip and it landed in `dev` before the next promotion.
-For a security fix, compare the `dev` and `main` merge dates against the applicable deadline.
+On an active `direct` or `staged` production route, compare the security fix's `dev` and `main` merge dates against the applicable deadline.
 
 #### REQ-028 - Consumer Qualification
 
@@ -1271,9 +1277,9 @@ isolated environment, retain customer-workflow evidence, and reconcile changes
 back to dev before the next batch. The operator qualifies affected release,
 security, push-event and protection consumers before activation.
 
-For a production incident, roll back the Cloudflare Workers deployment first.
-Every push to `main` redeploys. In a repository enrolled in `emergency-main`, merge the emergency PR
-before anything else lands there. CI checks the open PR's repository identities, refs and commits and the
+For a production incident on a site where every push to `main` deploys through Cloudflare Workers Builds,
+roll back the deployment first. In a repository enrolled in `emergency-main`, merge the emergency PR
+before anything else lands on `main`. CI checks the open PR's repository identities, refs and commits and the
 protected `main` tip. The App authors both PRs so Leo can approve them. GitHub's
 **Revert** button creates `revert-<n>-<branch>`, which the emergency check does
 not admit. The App uses `revert/<slug>`. To reconcile with `dev`, update the
@@ -1822,7 +1828,7 @@ and two Renovate pause controls. `"dependencyDashboardApproval": true` holds onl
 routine proposals for dashboard approval. `"enabled": false` stops all Renovate
 updates, including security automerge. Coverage CI still validates the configuration
 and reports Renovate as configured and paused. To freeze production,
-hold the promotion to `main`.
+hold the promotion PR for the adopted release route.
 
 Required CI checks the consumer's root config with `ci-update-ownership` and
 `ci-dependabot-coverage`. Only `renovate-dev` covers dependencies without a
@@ -1866,7 +1872,9 @@ affected-consumer validation. The receiving repository's
 change owner accounts for the updater's disposable exploration, whole-unit review
 and refactoring before integration. In a `renovate-dev` repository, the change
 owner fulfills the whole-unit review duty for Mend Renovate's dependency PRs
-into `dev` at the `dev` to `main` promotion PR under REQ-014 and REQ-024.
+into `dev` at each promotion PR required by the repository's adopted release route
+under REQ-014, REQ-024 and REQ-027. On the `development` route, include the accumulated
+dependency changes when qualifying a production route and in its first promotion review.
 The release owner accounts for batch identity, composition and reconciliation.
 Both owners follow the organization's exploration procedure, including
 its disposable-code duty. A bot PR or passing CI alone cannot fulfill these duties.

@@ -43,9 +43,10 @@ CODEOWNERS check. Consider disclosure before adding a private repository to this
    `refs/heads/main` with no fixed SHA. If GitHub returns another representation,
    retain the existing check until the binding is qualified.
 2. Qualify a real PR with the product CI and the required workflow. Verify the
-   intended human team, write access, all-file coverage and bypass settings. Prove
-   an eligible approval allows the current head and an absent or ineligible approval
-   blocks it. Repeat after a changed commit, an empty commit, a base merge and an
+   intended human team, write access, all-file coverage and bypass settings. Verify that an
+   eligible approval satisfies the review rule on the current head. With an identity subject
+   to that rule, verify that missing or ineligible approval blocks the merge. Repeat after
+   a changed commit, an empty commit, a base merge and an
    identical-tree rebase. Each new head must require fresh approval. Hold enrollment
    if any case fails. Verify removing or replacing the product caller cannot satisfy
    the independently required workflow. Check the existing job token can read
@@ -59,7 +60,8 @@ CODEOWNERS check. Consider disclosure before adding a private repository to this
    refuse verification. If the head, base or push tip moves, qualify the new
    integration or current push. Replaying an obsolete event cannot refresh it.
    The product action verifies configuration in the caller's job. The separate
-   required workflow binds its own source commit, and GitHub enforces human approval.
+   required workflow binds its own source commit. Before Leo merges to `main` or `staging`,
+   verify exact-head `human-approvers` approval, including when he acts as an administrator.
 4. To reverse enrollment, restore and verify the canonical CODEOWNERS file and its
    enforcement first, remove the central entry second, and retire the required
    workflow rule last. Keep the published verifier available at its qualified path
@@ -84,8 +86,8 @@ python3 -I -B actions/native-auto-merge/observe.py OWNER/REPO PR_NUMBER MERGE_CO
 Use these steps only after ASR-AUTH-005 authorizes the exception, the repository owner adopts it
 and the repository ID is enrolled in `emergency-main` in `actions/ci-merge-flow/routes.json`.
 
-1. Leo rolls back the Cloudflare Workers deployment first. Every push to `main` redeploys,
-   so merge the revert or hotfix before anything else lands on `main`.
+1. On sites that deploy every push to `main` through Cloudflare Workers Builds, Leo rolls back
+   the deployment first. Merge the revert or hotfix before anything else lands on `main`.
 2. Have the `forgingalpha-agent-credential` GitHub App open the PR to `main` from a same-repository
    `hotfix/<slug>` or `revert/<slug>`. GitHub's **Revert** button creates `revert-<n>-<branch>`,
    which the emergency check rejects. The App uses `revert/<slug>`. Leo reviews and merges the exact revision with team approval,
@@ -96,8 +98,12 @@ and the repository ID is enrolled in `emergency-main` in `actions/ci-merge-flow/
    and the check rejects `main` as a head into `dev`. Land the back-merge before the
    next promotion from `dev` toward `main`.
 
-Promote a security fix to `main` within 7 calendar days of landing in `dev` (the default until Leo sets another).
-The alert can close at the `dev` merge. If the next promotion would miss the deadline, use an authorized security projection or, where enrolled, the emergency route.
+### Security fix promotion
+
+On an active `direct` or `staged` production route, promote a security fix to `main` within
+7 calendar days of its `dev` merge unless Leo sets another deadline. Check both merge dates even
+if the alert closed on `dev`. Bring the ordinary promotion forward if needed. Only qualifying
+Dependabot fixes can use security projection, and the emergency route requires enrollment.
 
 ## Shared Checks, Main Source And Recovery
 
@@ -215,6 +221,7 @@ projection observer recognizes a human source merge or a qualified historical na
 1. Turn off `allow_auto_merge` in every repository where it is enabled, including main-only
    repositories. Reconcile armed native auto-merge requests, read back each setting and keep
    merge queues disabled. Export originals `25795345` and `25795380` with full actor lists.
+   Check that the `OrganizationAdmin` row is `pull_request` on `25795345` and `exempt` on `25795380`.
    Save effective rules on one repository with `dev` and one without it, including existing
    `main` and `staging` branches.
 2. Create the active organization branch ruleset `renovate-branch-integrity` for all
@@ -233,7 +240,7 @@ projection observer recognizes a human source merge or a qualified historical na
    | `Integration` (Mend Renovate) | `2740` | `pull_request` | `pull_request` |
    | `Integration` (Dependabot) | `29110` | `pull_request` | `pull_request` |
 
-5. Export each twin with admin visibility. From the reviewed #149 checkout, run
+5. Export each twin with admin visibility. From the reviewed #149 checkout, use jq 1.7 or later to run
    `jq -es -f actions/ci-org-baseline/scripts/compare_dev_ruleset.jq ORIGINAL.json TWIN.json`
    on each pair. Both comparisons must return `true`. They check the name, target, enforcement,
    complete selectors, rules and all three actor tuples. Record both IDs and exports.
@@ -261,8 +268,10 @@ Verify the restored effective rules.
 
 **Per-repository preset and merge checks.**
 
-- For any active repository whose protected default branch is `dev`, select the preset with the one-line
+- When an active repository with protected default branch `dev` adopts `renovate-dev`, use the one-line
   root wrapper `{ "extends": ["local>ForgingAlpha/.github:renovate-dev"] }`.
+  Before enrollment, verify that workflows defined on `dev`, including default-branch event handlers,
+  cannot read deployment or production secrets and that production environments are restricted to `main`.
   Keep any runtime profile assignment in `.github/update-policy.json` and verify its
   ordinary base is `dev`. Both coverage and ownership require this default for the dev wrapper.
   Remove the Dependabot YAML and retain alerts and the dependency
@@ -275,8 +284,9 @@ Verify the restored effective rules.
   test PR from `hotfix/check-<date>` into `main`. Record the passing CI merge-flow
   step and close the PR unmerged. Check that `revert/<slug>` uses the same route
   and that `backmerge/<slug>` targets `dev`.
-- Verify `renovate-branch-integrity` permits only Renovate and organization
-  admins to create or update `renovate/**`. Resolve a broken bump through a
+- Before enabling merges, reconcile any manual or agent commits on existing Renovate branches.
+  Verify `renovate-branch-integrity` permits only Renovate and organization
+  admins to create or update refs matching `refs/heads/renovate/**/*`. Resolve a broken bump through a
   separate human-reviewed fix PR into `dev`, then let Renovate rebase. Check a
   Renovate-authored PR from its guarded branch can merge only as a merge commit
   on a current base with resolved threads, green `CI` and every required workflow.
@@ -289,8 +299,9 @@ Verify the restored effective rules.
   Open dev PRs may rebase after the window.
   Use `"dependencyDashboardApproval": true` to hold only new routine proposals.
   Set `"enabled": false` to stop all Renovate updates, including security automerge. To freeze
-  production, hold the promotion to `main`. Review dependencies, CodeQL, Copilot
-  and the release browser matrix on that PR. Workers Builds deploys only `main`.
+  production, hold the promotion PR for the adopted release route. Review the dependency changes
+  on each required promotion PR. On direct-release sites, verify CodeQL, Copilot review and the
+  release browser matrix on the `dev` to `main` PR. Workers Builds deploys only `main`.
 
 For the central and weekly presets, retain the existing enrollment procedure.
 
