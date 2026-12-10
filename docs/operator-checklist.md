@@ -215,7 +215,8 @@ projection observer recognizes a human source merge or a qualified historical na
 
 1. Turn off `allow_auto_merge` in every repository where it is enabled, including main-only
    repositories. Reconcile armed native auto-merge requests, read back each setting and keep
-   merge queues disabled. Export originals `25795345` and `25795380` with full actor lists.
+   merge queues disabled. As an organization admin, export originals `25795345` and `25795380`
+   with `GET /orgs/ForgingAlpha/rulesets/{ruleset_id}`. Keep the full `bypass_actors` array in each export.
    Check that the `OrganizationAdmin` row is `pull_request` on `25795345` and `exempt` on `25795380`.
    Save effective rules on one repository with `dev` and one without it, including existing
    `main` and `staging` branches.
@@ -235,7 +236,7 @@ projection observer recognizes a human source merge or a qualified historical na
    | `Integration` (Mend Renovate) | `2740` | `pull_request` | `pull_request` |
    | `Integration` (Dependabot) | `29110` | `pull_request` | `pull_request` |
 
-5. Export each twin with admin visibility. From the reviewed #149 checkout, use jq 1.7 or later to run
+5. Export each twin with the same admin API request. From the reviewed #149 checkout, use jq 1.7 or later to run
    `jq -es -f actions/ci-org-baseline/scripts/compare_dev_ruleset.jq ORIGINAL.json TWIN.json`
    on each pair. Both comparisons must return `true`. They check the name, target, enforcement,
    complete selectors, rules and all three actor tuples. Record both IDs and exports.
@@ -296,9 +297,10 @@ Verify the restored effective rules.
   Set `"enabled": false` to stop all Renovate updates, including security automerge. To freeze
   production, hold the promotion PR for the adopted release route. Review the dependency changes
   on each required promotion PR. On direct-release sites, verify CodeQL, Copilot review and the
-  release browser matrix on the `dev` to `main` PR. Only routine Renovate PRs may defer CodeQL
-  until promotion. During updater overlap, verify CodeQL on the Dependabot source head before
-  Leo merges into `dev`. Workers Builds deploys only `main`.
+  release browser matrix on the `dev` to `main` PR. Renovate PRs into `dev` for routine updates
+  and `vulnerabilityAlerts` security fixes defer required CodeQL until that promotion. For each
+  Dependabot security PR into `dev`, including during updater overlap, verify the REQ-013 CodeQL
+  result on its exact source head before Leo merges it. Workers Builds deploys only `main`.
 
 For the central and weekly presets, retain the existing enrollment procedure.
 

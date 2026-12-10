@@ -560,8 +560,9 @@ incomplete, capped, mismatched, or duplicate pull-request file enumeration.
 On each promotion PR required by the adopted release route, a human reviewer checks
 the `renovate-dev` dependency changes, including security fixes. Direct-release sites using
 this preset run CodeQL, Copilot review and the release browser matrix on the `dev` to `main`
-promotion. Only routine Renovate PRs may defer CodeQL until that promotion. Leo merges the
-promotion PR and Workers Builds deploys only `main`. To freeze releases, hold the promotion PR.
+promotion. Renovate PRs into `dev` for routine updates and `vulnerabilityAlerts` security
+fixes defer required CodeQL until that promotion. Leo merges the promotion PR and Workers
+Builds deploys only `main`. To freeze releases, hold the promotion PR.
 
 Before Leo merges a Dependabot security PR into `dev`, including during overlap with Renovate,
 REQ-013 requires source classification and trusted aggregate CodeQL on the exact source head.
