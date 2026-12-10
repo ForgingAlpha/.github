@@ -83,17 +83,33 @@ python3 -I -B actions/native-auto-merge/observe.py OWNER/REPO PR_NUMBER MERGE_CO
 
 ### Emergency route to main
 
-Use these steps only after ASR-AUTH-005 authorizes the exception, the repository owner adopts it
-and the repository ID is enrolled in `emergency-main` in `actions/ci-merge-flow/routes.json`.
+Use this procedure for a production emergency on any adopted direct or staged route.
+After Leo merges `.github` PR #149, he creates the live organization branch ruleset as part of
+the `dev` twins rollout. Target `hotfix/**/*` and `revert/**/*` across all repositories.
+Enable **Restrict creations** and **Restrict updates**. Grant **Always allow** only to
+`@ForgingAlpha/human-approvers`. Verify the ruleset is active for both single-level and nested
+branch names before using the route. It grants no bypass on `main`.
+
+Check the effective rules for the target with `GET /repos/ForgingAlpha/<repo>/rules/branches/main`.
+Inspect `parameters.require_last_push_approval` on every `pull_request` rule, including inherited rules.
+For Leo's approval alone to count after he pushes the branch,
+**Require approval of the most recent reviewable push** must be off in every applicable ruleset.
+If it is on, another eligible human must
+approve the latest push, even when the App opens the PR. To use the single-approver procedure,
+Leo must turn off that option in each enforcing ruleset and verify the effective rules again.
+Keep exact-head team approval and the other `main` protections in force. On December 10, 2026,
+the App saw this option on in `main-quality-github` (`25796088`) on `.github/main` and off on
+all four repositories assigned a direct release route.
 
 1. On sites that deploy every push to `main` through Cloudflare Workers Builds, Leo rolls back
    the deployment first. Merge the revert or hotfix before anything else lands on `main`.
-2. Have the `forgingalpha-agent-credential` GitHub App open the PR to `main` from a same-repository
-   `hotfix/<slug>` or `revert/<slug>`. GitHub's **Revert** button creates `revert-<n>-<branch>`,
-   which the emergency check rejects. The App uses `revert/<slug>`. Leo reviews and merges the exact revision with team approval,
-   strict current-base `CI`, CodeQL, Copilot review, resolved threads and a merge commit.
-   GitHub prevents authors from approving their own PRs.
-3. Have the App cut `backmerge/<slug>` from the resulting `main` and open a PR to `dev`.
+2. Leo declares the emergency by pushing one small fix or revert to a same-repository
+   `hotfix/<slug>` or `revert/<slug>` branch. For a revert, use the slash form. GitHub's
+   **Revert** button creates `revert-<n>-<branch>`, which the emergency check rejects.
+   The `forgingalpha-agent-credential` GitHub App opens the PR from Leo's branch to `main`.
+   Leo reviews the exact head and personally merges with team approval, strict current-base `CI`,
+   CodeQL, Copilot review, resolved threads and a merge commit. Agents never push to `main`.
+3. Immediately after the merge, the App cuts `backmerge/<slug>` from the resulting `main` and opens a catch-up PR to `dev`.
    Resolve conflicts on that branch. Merging `dev` into `main` would reverse the flow,
    and the check rejects `main` as a head into `dev`. Land the back-merge before the
    next promotion from `dev` toward `main`.
@@ -231,7 +247,7 @@ projection observer recognizes a human source merge or a qualified historical na
    repositories (`~ALL`, no exclusions) and only `refs/heads/renovate/**/*`. Restrict
    creations and updates. Grant **Always allow** only to Mend Renovate (Integration `2740`)
    and organization admins. Record its ID and verify coverage on single-level and nested branches.
-3. Leo merges the control-plane amendment to ASR-AUTH-006.
+3. Leo merges control-plane PR #618, which amends ASR-AUTH-005 and ASR-AUTH-006.
 4. Create two active organization branch rulesets targeting all repositories (`~ALL`) and
    only `refs/heads/dev`, with both exclusion lists empty. Copy the complete pull request
    rule from `25795345` into `dev-human-review` and the update restriction from `25795380`
@@ -256,7 +272,8 @@ projection observer recognizes a human source merge or a qualified historical na
    and CI (`18680561`). Verify neither App can bypass these controls, scanning or deletion and force-push
    protection (`14931744`). Before enabling Renovate merges, also verify strict CI, the required workflow
    and merge commits (`29025418` where applicable).
-7. Leo merges `.github` PR #149. Record one passing required `verify-team-review` run on
+7. Leo merges `.github` PR #149, then creates the branch ruleset in [Emergency route to main](#emergency-route-to-main).
+   Record one passing required `verify-team-review` run on
    an `alpha-platform` PR targeting `dev` under ruleset `28114805`, using the merged verifier.
    Keep the originals on `dev` throughout the pilot. The pre-#149 verifier requires `25795345`
    and the merged verifier requires the new review twin.
@@ -283,8 +300,8 @@ Verify the restored effective rules.
   and opens a security PR without a release age.
 - Confirm `allow_auto_merge` is off in repository settings and merge commits are available.
   Main-only shared repositories stay on the weekly policy.
-- In a repository enrolled in `emergency-main` under REQ-027, have the App open a same-repository
-  test PR from `hotfix/check-<date>` into `main`. Record the passing CI merge-flow
+- On an adopted direct or staged route, have Leo push a same-repository `hotfix/check-<date>`
+  branch and have the App open the test PR from that branch into `main`. Record the passing CI merge-flow
   step and close the PR unmerged. Check that `revert/<slug>` uses the same route
   and that `backmerge/<slug>` targets `dev`.
 - Before enabling merges, reconcile any manual or agent commits on existing Renovate branches.

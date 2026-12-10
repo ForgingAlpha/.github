@@ -33,7 +33,6 @@ class FirstDocumentationPromotion(unittest.TestCase):
         [self.entry] = baseline.catalog({"schema_version": 2, "repositories": [modern]})
         self.route_file = self.root / "routes.json"
         self.routes = {route: [] for route in baseline.merge_flow().ROUTES}
-        self.routes["emergency-main"] = []
         self.routes["direct"] = [legacy["repository_id"]]
         self.route_file.write_text(json.dumps(self.routes))
         self.enterContext(patch.object(baseline.merge_flow(), "ACTION", self.root))

@@ -456,8 +456,6 @@ def prove_pr(api, event, entry):
         route, op = merge_flow().admission(entry["repository_id"], pr["base"]["ref"], head_ref, same_repository=True)
         if entry["profile"] == "documentation-bootstrap":
             require(op in {"task", "promotion"}, "documentation bootstrap requires ordinary admission")
-        if op == "hotfix":
-            merge_flow().require_hotfix_author(live)
         if op in {"promotion", "snapshot", "hotfix"}:
             merge_flow().verify_tip(branch, pr["base"]["ref"], pr["base"]["sha"])
         if op in {"promotion", "snapshot"}:

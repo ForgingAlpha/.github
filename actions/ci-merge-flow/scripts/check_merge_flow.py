@@ -20,10 +20,9 @@ def require(condition, reason):
         raise ValueError(reason)
 
 
-def release_policy(repository_id):
+def assigned_route(repository_id):
     catalog = json.loads((ACTION / "routes.json").read_bytes())
-    require(isinstance(catalog, dict) and set(catalog) == ROUTES | {"emergency-main"}, "invalid release-route catalog")
-    emergency = catalog.pop("emergency-main")
+    require(isinstance(catalog, dict) and set(catalog) == ROUTES, "invalid release-route catalog")
     assignments = {}
     for route, identities in catalog.items():
         require(isinstance(identities, list), "invalid route assignments")
@@ -32,23 +31,15 @@ def release_policy(repository_id):
                     "invalid or duplicate repository assignment")
             assignments[identity] = route
     require(repository_id in assignments, "repository has no reviewed release-route assignment")
-    require(isinstance(emergency, list)
-            and all(type(identity) is int and assignments.get(identity) in {"direct", "staged"} for identity in emergency)
-            and len(emergency) == len(set(emergency)), "invalid emergency-main enrollment")
-    return assignments[repository_id], repository_id in emergency
-
-
-def assigned_route(repository_id):
-    route, _ = release_policy(repository_id)
-    return route
+    return assignments[repository_id]
 
 
 def admission(repository_id, base, head, same_repository):
-    route, emergency_allowed = release_policy(repository_id)
-    return route, operation(route, base, head, same_repository, emergency_allowed=emergency_allowed)
+    route = assigned_route(repository_id)
+    return route, operation(route, base, head, same_repository)
 
 
-def operation(route, base, head, same_repository, *, emergency_allowed=False):
+def operation(route, base, head, same_repository):
     require(route in ROUTES and base in PERSISTENT, "unknown release route or target")
     if route == "main-only":
         require(base == "main" and head not in PERSISTENT, "shared tooling requires a task PR to main")
@@ -68,16 +59,9 @@ def operation(route, base, head, same_repository, *, emergency_allowed=False):
         return "promotion"
     require(base == "main" and head not in PERSISTENT and same_repository,
             "source and target branches do not follow the assigned release route")
-    if emergency_allowed and HOTFIX_REF.fullmatch(head):
+    if HOTFIX_REF.fullmatch(head):
         return "hotfix"
     return "verify-projection"
-
-
-def require_hotfix_author(pr):
-    author = pr.get("user")
-    require(isinstance(author, dict) and author.get("login") == "forgingalpha-agent-credential[bot]"
-            and author.get("type") == "Bot" and type(author.get("id")) is int and author["id"] == 301467149,
-            "hotfix and revert PRs must be authored by forgingalpha-agent-credential[bot] (bot user ID 301467149)")
 
 
 def verify_tip(branch, ref, sha):
@@ -130,8 +114,6 @@ def main():
             require(re.fullmatch(r"[0-9a-f]{40}", sha) and data.get("sha") == sha and data.get("ref") == ref
                     and data.get("repo", {}).get("full_name") == name and data["repo"].get("id") == identity,
                     "PR source or target changed since the event")
-        if action == "hotfix":
-            require_hotfix_author(live)
         if action in {"promotion", "snapshot"}:
             source_branch = "dev" if action == "snapshot" else head
             verify_tip(github(f"repos/{repo}/branches/{source_branch}"), source_branch, env["HEAD_SHA"])

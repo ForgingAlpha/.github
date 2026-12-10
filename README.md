@@ -413,7 +413,7 @@ batch window. Native Dependabot security PRs open only against the repository's 
 
 On a dev-first route with `main` as the default, leave the native PR unmerged. Apply the same fix in a reviewed PR against `dev` and promote it through the adopted release route.
 With `dev` as the default, merging the checked Dependabot PR into `dev` can close the alert while production still runs the vulnerable version. After promotion, verify the fixed dependency in the deployed `main` revision.
-For an urgent production fix in a repository enrolled in `emergency-main`, Leo reviews and merges the fix-only PR into `main`. The App then opens the catch-up PR into `dev` under REQ-027. Never auto-merge to `main`.
+For a production emergency on an adopted direct or staged route, use the fix-only PR into `main` and the immediate catch-up PR into `dev` under REQ-027. Leo reviews and personally merges the PR to `main`.
 
 Main-only repositories retain their reviewed direct-to-`main` route. Every eligible security
 source proposal, targeting protected `main` or `dev`, SHALL satisfy the common
@@ -844,8 +844,8 @@ protected `dev` base. Every required check on the current revision and base, inc
   January 27, 2026. [GitHub changelog](https://github.blog/changelog/2026-01-27-changes-to-github-dependabot-pull-request-comment-commands/)
 
 Leo SHALL first disable `allow_auto_merge` wherever enabled and keep it off in every repository.
-He then creates `renovate-branch-integrity` and merges the control-plane amendment to ASR-AUTH-006
-in that order. After the amendment merges, he SHALL create two
+He then creates `renovate-branch-integrity`. Next he merges control-plane PR #618, which amends
+ASR-AUTH-005 and ASR-AUTH-006. After the amendment merges, he SHALL create two
 active organization branch rulesets for all repositories (`~ALL`, no exclusions)
 on `refs/heads/dev` only. Copy the complete rules from each named original.
 The following table is the complete bypass list for each twin.
@@ -1051,17 +1051,20 @@ Every change to `main` requires a PR that Leo reviews and merges.
 | Commercial application designated for paid production | Task to `dev`, fixed reviewed release candidate to protected `staging`, then same-repository protected `staging` to protected `main`. |
 | Main-only shared tooling | Nonpersistent task to protected `main`. |
 
-ASR-AUTH-005 currently requires urgent fixes to follow the adopted release route.
-Enrollment in `emergency-main` in `actions/ci-merge-flow/routes.json` SHALL require an amendment to
-ASR-AUTH-005 permitting the exception and adoption by the repository owner on a direct or staged route.
-The list is empty. For an enrolled repository, the `forgingalpha-agent-credential` GitHub App SHALL author the PR to `main`
-from a same-repository `hotfix/<slug>` or `revert/<slug>` branch.
-Leo SHALL review and merge the PR under the usual production gates. The App SHALL
-then open a PR to `dev` from a temporary `backmerge/<slug>` cut from the resulting
-`main`. Merge it before the next promotion from `dev` toward `main`.
+On any adopted direct or staged route, Leo MAY declare a production emergency by pushing one small
+fix or revert to a same-repository `hotfix/<slug>` or `revert/<slug>` branch. An organization
+branch ruleset targeting only `hotfix/**/*` and `revert/**/*` SHALL enforce **Restrict creations**
+and **Restrict updates**. Its sole bypass actor SHALL be `@ForgingAlpha/human-approvers` with
+**Always allow**. It grants no bypass on `main`. As part of the `dev` twins rollout, Leo creates
+this live ruleset after he merges `.github` PR #149 and before using the emergency route.
+
+The `forgingalpha-agent-credential` GitHub App SHALL open the PR from Leo's branch to `main`.
+Leo SHALL review the exact head and personally merge under the usual production gates.
+Agents SHALL NOT push to `main`. Immediately after the merge, the App SHALL open a catch-up PR to
+`dev` from a temporary `backmerge/<slug>` cut from the resulting `main`. Merge it before the next promotion.
 
 Only a qualifying Dependabot fix can use the authorized security projection. A Renovate fix
-follows ordinary promotion unless the repository is enrolled in `emergency-main` and uses that procedure.
+follows ordinary promotion unless Leo declares a production emergency under this procedure.
 
 Before the first paid production release, qualify the commercial application's
 actual staging environment and release route. The accountable release owner
@@ -1086,11 +1089,12 @@ Verify the exact protected source tip and target for promotions. Refuse persiste
 sources as development tasks, forks masquerading as promotion branches, stale
 releases and unproved repairs. Qualify a new paid route on its actual consumer
 before allowing production release.
-Exercise both emergency head prefixes against `main` with enrolled and unenrolled direct and staged fixtures.
-Verify unenrolled repositories still require the exact security-projection proof for either prefix.
+Exercise both emergency head prefixes against `main` on direct and staged routes. Other
+nonpersistent heads on those routes still require exact security-projection proof for admission to `main`.
 Verify admission checks the live same-repository PR and protected base tip, and rejects
-forks and emergency admission to `staging`. Check the PR record for App authorship
-and Leo's review and merge of the exact revision. Verify the App opened the back-merge
+forks and emergency admission to `staging`. Verify only human-approvers can create or update
+the source branch. Check that the App opened the PR from Leo's branch and that Leo reviewed
+and personally merged the exact revision. Verify the App opened the back-merge
 from the resulting `main` tip and it landed in `dev` before the next promotion.
 
 #### REQ-028 - Consumer Qualification
@@ -1286,13 +1290,13 @@ security, push-event and protection consumers before activation.
 For ordinary site incidents, follow the site's deployment recovery procedure for its current
 cutover stage. [Brand-site recovery procedure](https://github.com/ForgingAlpha/control-plane/blob/main/system/runbooks/deploy-brand-sites.md#recover-a-bad-deployment)
 
-When an enrolled site uses `emergency-main` and every push to `main` deploys through
+When a site uses the emergency route and every push to `main` deploys through
 Cloudflare Workers Builds, Leo rolls back the deployment first. In every repository using
 the emergency route, merge the emergency PR before anything else lands on `main`. CI checks
 the open PR's repository identities, refs and commits and the protected `main` tip.
-The App authors both PRs so Leo can approve them. GitHub's
-**Revert** button creates `revert-<n>-<branch>`, which the emergency check does
-not admit. The App uses `revert/<slug>`. To reconcile with `dev`, update the
+Leo pushes the emergency branch and the App opens the PR. GitHub's **Revert** button
+creates `revert-<n>-<branch>`, which the emergency check rejects. For an emergency revert,
+Leo pushes `revert/<slug>`. To reconcile with `dev`, update the
 temporary back-merge branch. Merging `dev` into `main` would reverse the flow,
 and the check rejects `main` as a PR head into `dev`.
 
