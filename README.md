@@ -1858,14 +1858,18 @@ The dev preset owns the base selection, the non-dev guard and the two PR types
 (routine and security). The wrapper permits only an optional `$schema` string
 and two Renovate pause controls. `"dependencyDashboardApproval": true` holds only new
 routine proposals for dashboard approval. `"enabled": false` stops all Renovate
-updates, including security automerge. To freeze production,
+updates, including security automerge. Coverage CI still validates the configuration
+and reports Renovate as configured and paused. To freeze production,
 hold the promotion to `main`.
 
 Required CI checks the consumer's root config with `ci-update-ownership` and
 `ci-dependabot-coverage`. Only `renovate-dev` covers dependencies without a
-Dependabot config. With this preset, CI requires that file to be absent, checks
-tracked dependency surfaces against the preset's ignored directories and requires
-a version or branch comment on each external Action SHA pin. Both `renovate-config`
+Dependabot config. With this preset, CI requires that file to be absent and checks
+tracked dependency surfaces against the preset's ignored directories. It uses
+Renovate's filename pattern for pip requirements and rejects local requirement
+(`-r`) and constraint (`-c`) includes into ignored directories, including nested
+references to files with other names. Each external Action SHA pin requires
+a version or branch comment. Both `renovate-config`
 and `renovate-weekly` require a zero-limit Dependabot inventory. At cutover the
 operator verifies repository identity, App access, the effective preset,
 manager discovery, target protections and required CI. Reconcile open routine

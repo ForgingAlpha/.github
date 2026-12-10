@@ -122,11 +122,15 @@ class CheckDependabotCoverageTest(unittest.TestCase):
     def test_only_valid_dev_wrappers_cover_surfaces_without_dependabot(self):
         good = "local>ForgingAlpha/.github:renovate-dev"
         self.write_text("tests/browser/package.json", "{}")
-        for options in ({}, {"$schema": "url", "enabled": False}, {"dependencyDashboardApproval": True}):
+        for options, status in (
+            ({}, "covers all detected dependency surfaces"),
+            ({"$schema": "url", "enabled": False}, "is configured and paused"),
+            ({"dependencyDashboardApproval": True}, "covers all detected dependency surfaces"),
+        ):
             self.write_text("renovate.json", json.dumps({"extends": [good], **options}))
             with redirect_stdout(io.StringIO()) as output:
                 self.assertEqual(checker.main(["--root", str(self.root), "--default-branch", "dev"]), 0)
-            self.assertIn(f"Renovate covers all detected dependency surfaces through {good}", output.getvalue())
+            self.assertEqual(output.getvalue().splitlines()[0], f"Renovate {status} through {good}.")
         for branch_args in ([], ["--default-branch", "main"]):
             with self.subTest(branch_args=branch_args), redirect_stderr(io.StringIO()) as errors:
                 self.assertEqual(checker.main(["--root", str(self.root), *branch_args]), 1)
@@ -160,6 +164,8 @@ class CheckDependabotCoverageTest(unittest.TestCase):
             "examples/demo/package.json": "{}",
             "apps/node_modules/pkg/package.json": "{}",
             "bower_components/pkg/Cargo.toml": "[package]\n",
+            "vendor/ci-requirements.dev.pip": "idna==3.6\n",
+            "examples/requirements_test.txt": "idna==3.6\n",
         }
         for path, content in paths.items():
             self.write_text(path, content)
@@ -173,6 +179,51 @@ class CheckDependabotCoverageTest(unittest.TestCase):
                 error = next(error for error in errors if path in error)
                 for message in ("WHAT:", "WHY:", "ignorePaths", "HOW:"):
                     self.assertIn(message, error)
+
+    def test_dev_rejects_vendored_pip_requirements_and_accepts_the_same_pins_outside_vendor(self):
+        self.write_text("renovate.json", json.dumps({"extends": [checker.DEV_PRESET]}))
+        self.write_text("requirements.txt", "-r vendor/requirements-prod.txt\n")
+        self.write_text("vendor/requirements-prod.txt", "idna==3.6\n")
+
+        diagnostics = "\n".join(self.validate())
+        self.assertIn("vendor/requirements-prod.txt: WHAT: tracked pip requirements file", diagnostics)
+        self.assertIn("requirements.txt: WHAT: pip includes vendor/requirements-prod.txt", diagnostics)
+
+        self.run_git("mv", "vendor", "deps")
+        self.write_text("requirements.txt", "-r deps/requirements-prod.txt\n")
+        self.assertEqual(self.validate(), [])
+
+    def test_dev_checks_ignored_targets_of_nested_pip_includes_regardless_of_filename(self):
+        self.write_text("renovate.json", json.dumps({"extends": [checker.DEV_PRESET]}))
+        self.write_text("app/test-requirements.pip", "--requirement=config/base.in\n")
+        targets = ("vendor/pinned versions.in", "examples/extra.lock", "vendor/local pins.txt")
+        for path in targets:
+            self.write_text(path, "idna==3.6\n")
+        self.write_text(
+            "app/config/base.in",
+            '-c "../../vendor/pinned versions.in"  # production constraints\n'
+            "-r../../examples/\\\nextra.lock\n"
+            f"--constraint={(self.root / 'vendor/local pins.txt').as_uri()}\n",
+        )
+
+        errors = self.validate()
+        self.assertEqual(len(errors), len(targets), errors)
+        for path in targets:
+            self.assertIn(f"app/config/base.in: WHAT: pip includes {path} under a renovate-dev ignorePaths directory",
+                          "\n".join(errors))
+
+        self.write_text("renovate.json", '{"extends":["local>ForgingAlpha/.github:renovate-weekly"]}')
+        self.write_dependabot([])
+        self.assertEqual(self.validate(), [])
+
+    def test_dev_ignores_comments_urls_and_similarly_named_pip_files(self):
+        self.write_text("renovate.json", json.dumps({"extends": [checker.DEV_PRESET]}))
+        self.write_text("app/requirements.prod.txt", "# -r ../vendor/pins.in\n"
+                        "--constraint https://example.org/vendor/pins.in\n"
+                        "-r ../vendor/../vendor-tools/constraints.in\n")
+        self.write_text("vendor-tools/constraints.in", "idna==3.6\n")
+        self.write_text("vendor/requirements-prod-linux.txt", "idna==3.6\n")
+        self.assertEqual(self.validate(), [])
 
     def test_dev_checks_each_action_pin_and_reports_its_source_line(self):
         self.write_text("renovate.json", json.dumps({"extends": [checker.DEV_PRESET]}))

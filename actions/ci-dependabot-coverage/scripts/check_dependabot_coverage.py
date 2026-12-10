@@ -12,12 +12,15 @@ import argparse
 import fnmatch
 import os
 import re
+import shlex
 import subprocess
 import sys
+import tokenize
 from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
+from urllib.parse import unquote, urlsplit
 
 import yaml
 
@@ -53,6 +56,10 @@ MANIFESTS = {
     "pyproject.toml": ("pip", "Python dependency manifest"),
     "Pipfile": ("pip", "Python dependency manifest"),
 }
+# Basename portion of pip_requirements' default managerFilePatterns (JavaScript \w is ASCII).
+RENOVATE_PIP_FILE = re.compile(r"[\w-]*requirements(?:[-._]\w+)?\.(?:txt|pip)", re.ASCII)
+PIP_REQUIREMENTS_KIND = "pip requirements file"
+PIP_INCLUDE = re.compile(r"^\s*(?:-[rc]|--(?:requirement|constraint)(?:\s+|=))(?P<value>.*)$")
 # Renovate's github-actions manager also discovers action.yaml and actions outside actions/.
 RENOVATE_ACTION_FILE = re.compile(
     r"(?:^|/)(?:(?:workflow-templates|\.(?:github|gitea|forgejo)/(?:workflows|actions))/.+\.ya?ml|action\.ya?ml)$"
@@ -148,6 +155,8 @@ def detect_surfaces(root: Path, *, renovate_dev: bool = False) -> list[Surface]:
             ecosystem, kind = "github-actions", "GitHub Actions file"
         elif path.endswith("/action.yml") and path.startswith(("actions/", ".github/actions/")):
             ecosystem, kind = "github-actions", "composite action manifest"
+        elif renovate_dev and RENOVATE_PIP_FILE.fullmatch(filename):
+            ecosystem, kind = "pip", PIP_REQUIREMENTS_KIND
         elif filename in MANIFESTS:
             ecosystem, kind = MANIFESTS[filename]
         else:
@@ -181,14 +190,69 @@ def action_uses(document: yaml.Node | None) -> Iterator[yaml.ScalarNode]:
                     pending.append(value)
 
 
+def dev_ignores(path: Path) -> bool:
+    return any(part in DEV_IGNORED_DIRS for part in path.parts[:-1])
+
+
+def local_pip_includes(root: Path, path: Path) -> Iterator[Path]:
+    source = root / path
+    if not source.is_file() or source.resolve() != source:
+        raise ValueError("expected a regular file")
+    with tokenize.open(source) as stream:  # pip accepts UTF-8 and PEP 263 encoding declarations.
+        content = stream.read()
+
+    # Full-line comments cannot continue onto an option on the next line.
+    content = re.sub(r"(?m)^[ \t]*#.*$", "", content)
+    for line in content.replace("\\\n", "").splitlines():
+        match = PIP_INCLUDE.match(line)
+        if not match:
+            continue
+        value = re.split(r"(?:^|\s+)#", match["value"], maxsplit=1)[0]
+        args = shlex.split(value)
+        if not args:
+            continue
+        reference = args[0]
+        url = urlsplit(reference)
+        if url.scheme:
+            if url.scheme != "file" or url.netloc not in ("", "localhost"):
+                continue
+            reference = unquote(url.path)
+        target = Path(os.path.normpath(source.parent / reference))
+        if target.is_relative_to(root):
+            yield target.relative_to(root)
+
+
+def pip_include_errors(root: Path, pending: list[Path], tracked: set[str]) -> Iterator[str]:
+    seen = set()
+    while pending:
+        path = pending.pop()
+        if path in seen:
+            continue
+        seen.add(path)
+        try:
+            for target in local_pip_includes(root, path):
+                if dev_ignores(target):
+                    yield (f"{path}: WHAT: pip includes {target} under a renovate-dev ignorePaths directory. "
+                           "WHY: Renovate skips the included file during dependency discovery. "
+                           "HOW: move the file outside the ignored directory and update its include.")
+                elif target.as_posix() in tracked:
+                    pending.append(target)
+        except (LookupError, OSError, SyntaxError, ValueError) as error:
+            yield (f"{path}: WHAT: cannot inspect pip requirements ({error}). "
+                   "WHY: Renovate coverage could not be verified. HOW: restore a readable requirements file.")
+
+
 def dev_coverage_errors(root: Path, surfaces: list[Surface]) -> Iterator[str]:
+    requirements = []
     for surface in surfaces:
         path = Path(surface.path)
-        if any(part in DEV_IGNORED_DIRS for part in path.parts[:-1]):
+        if dev_ignores(path):
             yield (f"{path}: WHAT: tracked {surface.kind} is under a renovate-dev ignorePaths directory. "
                    "WHY: Renovate skips this file during dependency discovery. "
                    "HOW: move the dependency file outside the ignored directory and update its callers.")
             continue
+        if surface.kind == PIP_REQUIREMENTS_KIND:
+            requirements.append(path)
         if surface.ecosystem != "github-actions":
             continue
         source = root / path
@@ -212,6 +276,8 @@ def dev_coverage_errors(root: Path, surfaces: list[Surface]) -> Iterator[str]:
             yield (f"{path}:{start.line + 1}: WHAT: {ref.value} lacks a Renovate-readable version or ref comment. "
                    "WHY: Renovate skips a bare Action SHA as unversioned-reference. "
                    "HOW: write the uses reference and its reviewed tag or branch on one line, e.g. '# v4' or '# stable'.")
+    if requirements:
+        yield from pip_include_errors(root.resolve(), requirements, set(tracked_files(root)))
 
 
 def read_yaml_mapping(path: Path, errors: list[str]) -> dict[str, Any]:
@@ -380,7 +446,10 @@ def validate(root: Path, config_path: Path, default_branch: str) -> list[str]:
             validate_renovate(wrapper_config, default_branch)
             errors = list(dev_coverage_errors(root, detect_surfaces(root, renovate_dev=True)))
             if not errors:
-                print(f"Renovate covers all detected dependency surfaces through {preset}.")
+                if wrapper_config.get("enabled") is False:
+                    print(f"Renovate is configured and paused through {preset}.")
+                else:
+                    print(f"Renovate covers all detected dependency surfaces through {preset}.")
             return errors
     except OwnershipError as error:
         return [str(error)]
