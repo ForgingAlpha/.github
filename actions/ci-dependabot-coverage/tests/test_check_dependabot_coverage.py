@@ -122,15 +122,11 @@ class CheckDependabotCoverageTest(unittest.TestCase):
     def test_only_valid_dev_wrappers_cover_surfaces_without_dependabot(self):
         good = "local>ForgingAlpha/.github:renovate-dev"
         self.write_text("tests/browser/package.json", "{}")
-        for options, status in (
-            ({}, "covers all detected dependency surfaces"),
-            ({"$schema": "url", "enabled": False}, "is configured and paused"),
-            ({"dependencyDashboardApproval": True}, "covers all detected dependency surfaces"),
-        ):
+        for options in ({}, {"$schema": "url"}, {"dependencyDashboardApproval": True}):
             self.write_text("renovate.json", json.dumps({"extends": [good], **options}))
             with redirect_stdout(io.StringIO()) as output:
                 self.assertEqual(checker.main(["--root", str(self.root), "--default-branch", "dev"]), 0)
-            self.assertEqual(output.getvalue().splitlines()[0], f"Renovate {status} through {good}.")
+            self.assertEqual(output.getvalue().splitlines()[0], f"Renovate covers all detected dependency surfaces through {good}.")
         for branch_args in ([], ["--default-branch", "main"]):
             with self.subTest(branch_args=branch_args), redirect_stderr(io.StringIO()) as errors:
                 self.assertEqual(checker.main(["--root", str(self.root), *branch_args]), 1)
@@ -139,7 +135,7 @@ class CheckDependabotCoverageTest(unittest.TestCase):
                     json.dumps({"extends": ["local>Other/.github:renovate-dev"]})):
             self.write_text("renovate.json", raw)
             self.assertTrue(self.validate())
-        for options in ({"enabled": False, "ignorePaths": ["**"], "automerge": True},
+        for options in ({"enabled": False}, {"enabled": False, "ignorePaths": ["**"], "automerge": True},
                         {"packageRules": []}, {"enabled": True}, {"dependencyDashboardApproval": 1}):
             with self.subTest(options=options):
                 self.write_text("renovate.json", json.dumps({"extends": [good], **options}))
@@ -293,11 +289,16 @@ class CheckDependabotCoverageTest(unittest.TestCase):
 
     def test_legacy_presets_require_inventory_even_without_detected_surfaces(self):
         for name in ("renovate-config", "renovate-weekly"):
-            for options in ({}, {"enabled": False, "ignorePaths": ["**"], "automerge": True}):
-                with self.subTest(name=name, options=options):
-                    wrapper = {"extends": ["local>ForgingAlpha/.github:" + name], **options}
-                    self.write_text("renovate.json", json.dumps(wrapper))
-                    self.assertIn("requires a Dependabot", " ".join(self.validate()))
+            with self.subTest(name=name):
+                wrapper = {"extends": ["local>ForgingAlpha/.github:" + name]}
+                self.write_text("renovate.json", json.dumps(wrapper))
+                self.assertIn("requires a Dependabot", " ".join(self.validate()))
+                self.write_text("renovate.json", json.dumps(dict(wrapper, enabled=False)))
+                self.assertIn("forbidden policy overrides", " ".join(self.validate()))
+
+    def test_alternate_cannot_disable_inherited_policy_without_a_root_wrapper(self):
+        self.write_text(".github/renovate.json5", '{"enabled": false}')
+        self.assertIn("alternate Renovate config", " ".join(self.validate()))
 
     def test_unsafe_or_ambiguous_inventory_fails_even_without_surfaces(self):
         path = self.write_text(".github/dependabot.yaml", "version: 2\nupdates: []\n")

@@ -202,6 +202,23 @@ class MainFirstDefinitionTests(unittest.TestCase):
                 self.commit_and_expect_refusal()
             self.f.git("reset", "--hard", original)
 
+    def test_active_fork_adds_only_the_required_marker_to_the_four_governing_files(self):
+        self.f.repo["fork"] = True
+        event_path = self.output.with_name("fork-event.json")
+        event_path.write_text(json.dumps(self.f.event()))
+        with patch.dict(os.environ, {"GITHUB_EVENT_PATH": str(event_path)}):
+            with self.assertRaisesRegex(ValueError, "file inventory"):
+                self.stage()
+            self.f.write("renovate.json", '{"forkProcessing":"enabled"}')
+            self.f.commit()
+            self.refresh_subject()
+            self.admission()
+            self.f.write("renovate.json", '{"forkProcessing":"enabled","automerge":true}')
+            self.f.commit()
+            self.refresh_subject()
+            with self.assertRaisesRegex(ValueError, "only the Renovate fork marker"):
+                self.stage()
+
     def test_selected_metadata_sources_digests_and_upstream_edges(self):
         req = ("source_metadata", four.TRIO[1])
         for path, value in (

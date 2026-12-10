@@ -52,6 +52,11 @@ def merge_flow():
     return load_checking_module("shared_merge_flow", "actions/ci-merge-flow/scripts/check_merge_flow.py")
 
 
+@cache
+def update_ownership():
+    return load_checking_module("shared_update_ownership", "actions/ci-update-ownership/scripts/validate_update_ownership.py")
+
+
 GIT_OUTPUT_LIMIT = 1024 * 1024
 GIT_TIMEOUT = 30
 ORGANIZATION_HUMAN_REVIEW = {"team_id": 20299307, "minimum_approvals": 1}
@@ -244,6 +249,7 @@ def document_inputs(root, revision, *, definition_scopes=None, caller=None, work
     records = raw[:-1].split(b"\0")
     require(len(records) <= 512, "bootstrap exceeds 512 tracked inputs")
     texts, seen, links, total = {}, set(), set(), 0
+    fork = update_ownership().hosted_repository_is_fork()
     data_dirs = tuple(("" if scope == "." else scope + "/") + "docs/" for scope in definition_scopes or ())
     for record in records:
         meta, name_bytes = record.split(b"\t", 1)
@@ -263,7 +269,8 @@ def document_inputs(root, revision, *, definition_scopes=None, caller=None, work
             data_input = name.startswith(data_dirs) and name.endswith(".json") and not first_definition.json_config(parts[-1])
             allowed = not hidden and (markdown or data_input)
         is_caller = caller is not None and name == ".github/workflows/ci.yml"
-        require(allowed or is_caller, "undeclared executable/config/application input: " + repr(name))
+        fork_marker = fork and name == "renovate.json"
+        require(allowed or is_caller or fork_marker, "undeclared executable/config/application input: " + repr(name))
         require(kind == "blob" and (mode == "100644" or (mode == "120000" and name in ALIASES)),
                 "bootstrap requires non-executable regular inputs or an instruction projection")
         if working:
@@ -289,6 +296,8 @@ def document_inputs(root, revision, *, definition_scopes=None, caller=None, work
             links.add(name)
         if is_caller:
             require(data == caller, "consumer workflow differs from the canonical caller")
+        if fork_marker:
+            require(decode(data) == update_ownership().FORK_MARKER, "documentation forks require only the Renovate fork marker")
         total += len(data)
         require(total <= 8 * 1024 * 1024, "bootstrap exceeds 8 MiB")
         require(hashlib.sha1(b"blob " + str(len(data)).encode() + b"\0" + data).hexdigest() == oid,
@@ -299,6 +308,8 @@ def document_inputs(root, revision, *, definition_scopes=None, caller=None, work
             require(isinstance(decode(data), dict), "declared JSON input must be an object")
         if mode == "100644" and name.endswith((".md", ".markdown")):
             texts[name] = text
+    if working and fork:
+        require("renovate.json" in seen, "active documentation forks require the Renovate fork marker")
     if definition_scopes is None:
         require((README_REQUIRED if native_pointer else REQUIRED) <= seen, "missing required project/governing inputs")
         require(not native_pointer or "PROJECT.md" not in seen, "competing native project instructions")
@@ -1242,7 +1253,9 @@ def definition_documents(root, pr, scopes):
     # Include tree entries so even an extra empty Git tree is visible.
     inventory = git(root, "ls-tree", "-rtz", "--full-tree", "--format=%(objectmode) %(objecttype) %(path)", head)
     permitted = [b"100644 blob " + path.encode() for path in README_REQUIRED] + [b"040000 tree docs"]
-    require(sorted(inventory.split(b"\0")) == sorted([*permitted, b""]), "main definition requires exactly four regular files")
+    if update_ownership().hosted_repository_is_fork():
+        permitted.append(b"100644 blob renovate.json")
+    require(sorted(inventory.split(b"\0")) == sorted([*permitted, b""]), "unexpected main definition file inventory")
     standalone = readme_route()
     four = standalone.four_reader()
     texts = admit_tree(root, head, native_pointer=four.NATIVE_POINTER)

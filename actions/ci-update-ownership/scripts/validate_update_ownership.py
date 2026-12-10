@@ -22,6 +22,7 @@ WEEKLY_PRESET = "local>ForgingAlpha/.github:renovate-weekly"
 DEV_PRESET = "local>ForgingAlpha/.github:renovate-dev"
 DEV_IGNORED_DIRS = ("node_modules", "bower_components", "vendor", "examples")
 ORG_PRESETS = (CENTRAL_PRESET, WEEKLY_PRESET, DEV_PRESET)
+FORK_MARKER = {"forkProcessing": "enabled"}
 ROUTINE_TYPES = ["minor", "patch", "digest"]
 REQUIRED_POLICY_KEYS = {"schema_version", "normal_update_owner", "base_branch"}
 ALLOWED_POLICY_KEYS = REQUIRED_POLICY_KEYS | {"runtime_profile"}
@@ -88,14 +89,15 @@ def admitted_preset(config: dict[str, Any]) -> str | None:
 
 
 def validate_dev_wrapper(config: dict[str, Any]) -> None:
-    if set(config) - {"extends", "$schema", "enabled", "dependencyDashboardApproval"}:
+    if set(config) - {"extends", "$schema", "forkProcessing", "dependencyDashboardApproval"}:
         raise OwnershipError("renovate-dev wrapper contains forbidden policy overrides")
-    if (not isinstance(config.get("$schema", ""), str) or config.get("enabled", False) is not False
-            or config.get("dependencyDashboardApproval", True) is not True):
-        raise OwnershipError("renovate-dev permits only a schema string, enabled: false and dependencyDashboardApproval: true")
+    if not isinstance(config.get("$schema", ""), str) or config.get("dependencyDashboardApproval", True) is not True:
+        raise OwnershipError("renovate-dev requires a schema string and dependencyDashboardApproval: true when supplied")
 
 
 def validate_renovate(config: dict[str, Any], base: str) -> str:
+    if "forkProcessing" in config and config["forkProcessing"] != "enabled":
+        raise OwnershipError('forkProcessing must be "enabled" when supplied')
     preset = admitted_preset(config)
     if not preset:
         raise OwnershipError(f"repository Renovate config must extend only one of {', '.join(ORG_PRESETS)}")
@@ -104,7 +106,7 @@ def validate_renovate(config: dict[str, Any], base: str) -> str:
             raise OwnershipError("renovate-dev requires dev as the repository default branch")
         validate_dev_wrapper(config)
         return preset
-    unexpected = set(config) - ALLOWED_RENOVATE_KEYS - {"packageRules"}
+    unexpected = set(config) - ALLOWED_RENOVATE_KEYS - {"packageRules", "forkProcessing"}
     if unexpected:
         raise OwnershipError(f"repository Renovate config contains forbidden policy overrides: {', '.join(sorted(unexpected))}")
     if "packageRules" in config:
@@ -141,12 +143,13 @@ def validate_default_branch(base: str, default_branch: str) -> None:
         )
 
 
-def validate_config_files(repository_root: Path, canonical_path: Path) -> None:
+def validate_config_files(repository_root: Path, canonical_path: Path) -> bool:
     root = repository_root.resolve()
     canonical = (canonical_path.parent.resolve() / canonical_path.name
                  if canonical_path.is_absolute() else root / canonical_path)
-    if canonical != root / "renovate.json" or not canonical.is_file() or canonical.is_symlink():
+    if canonical != root / "renovate.json":
         raise OwnershipError("canonical renovate.json must be one regular file at the repository root")
+    present = regular_file_present(canonical)
     alternates = [relative for relative in ALTERNATE_RENOVATE_CONFIGS if os.path.lexists(root / relative)]
     if alternates:
         raise OwnershipError(
@@ -154,10 +157,33 @@ def validate_config_files(repository_root: Path, canonical_path: Path) -> None:
             + ", ".join(alternates)
         )
     package_json = root / "package.json"
-    if os.path.lexists(package_json):
+    if regular_file_present(package_json):
         package = load_json(package_json)
         if "renovate" in package:
             raise OwnershipError("deprecated package.json renovate configuration is forbidden")
+    return present
+
+
+def repository_preset(root: Path, path: Path, base: str, *, is_fork: bool) -> str | None:
+    """Return the explicit preset. Without one, Mend applies the inherited weekly policy."""
+    config = load_json(root / path) if validate_config_files(root, path) else None
+    if is_fork and (config is None or config.get("forkProcessing") != "enabled"):
+        raise OwnershipError('active forks require "forkProcessing": "enabled" in root renovate.json')
+    if config is None or config == FORK_MARKER:
+        return None
+    return validate_renovate(config, base)
+
+
+def hosted_repository_is_fork() -> bool:
+    """Use the target repository from the GitHub event, including on PRs from a fork."""
+    event_path = os.environ.get("GITHUB_EVENT_PATH")
+    if event_path is None and os.environ.get("GITHUB_ACTIONS") != "true":
+        return False
+    if event_path:
+        repository = load_json(Path(event_path)).get("repository")
+        if isinstance(repository, dict) and type(repository.get("fork")) is bool:
+            return repository["fork"]
+    raise OwnershipError("GitHub event must identify whether the target repository is a fork")
 
 
 def validate_security_only_dependabot(config: dict[str, Any]) -> None:
@@ -406,14 +432,14 @@ def main() -> int:
             )
         base = args.default_branch
         validate_policy_file(args.repository_root / args.policy, base)
-        validate_config_files(args.repository_root, args.renovate)
-        preset = validate_renovate(load_json(args.repository_root / args.renovate), base)
+        preset = repository_preset(args.repository_root, args.renovate, base, is_fork=hosted_repository_is_fork())
         dependabot = dependabot_config(args.repository_root, args.repository_root / args.dependabot)
         validate_updater_selection(preset, dependabot)
-        ownership = "Renovate is the single updater"
+        ownership = "Renovate is the single updater" if preset == DEV_PRESET else "Renovate normal updates; Dependabot security only"
         if dependabot is not None:
             validate_security_only_dependabot(load_yaml(dependabot))
-            ownership = "Renovate normal updates; Dependabot security only"
+        if preset is None:
+            ownership += " (inherited weekly preset)"
         print(f"✓ Update ownership validation passed ({ownership}; base {base})")
         return 0
     except OwnershipError as error:

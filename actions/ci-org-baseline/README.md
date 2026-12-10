@@ -146,8 +146,9 @@ Use this route for a previously unenrolled private shared-tooling repository
 whose owner selected a main-only release route. Verify the open task PR, its
 head, the immutable repository ID, the protected `main` seed and the required
 human team. The seed must be the sole parentless commit and contain only a
-regular `README.md`. The candidate must contain exactly four regular files:
+regular `README.md`. The candidate must contain these four regular governing files:
 `README.md`, `docs/governing-source-bindings.json`, `AGENTS.md` and `CLAUDE.md`.
+A documentation fork must also contain a regular root `renovate.json` holding only `{"forkProcessing":"enabled"}`. No other paths are admitted.
 
 From the trusted shared source revision, compute the registration locally using
 the verified GitHub IDs and full commit SHAs.
@@ -283,7 +284,7 @@ The common job runs the following once, before product jobs, with exact head/bas
 5. Full workflow/composite inventory: actionlint and check_workflows.py always run for
    application profiles, including Markdown-only changes. Existing reviewed exceptions
    retain their owned validation; they cannot skip this complete check.
-6. Validate dependency coverage and update ownership. Only `renovate-dev` may be
+6. Validate dependency coverage and update ownership. Active non-forks inherit the weekly policy without a local file. Active forks require the root fork marker. Only `renovate-dev` may be
    the sole updater. The legacy presets require a Dependabot inventory covering
    their dependency surfaces with zero normal PR capacity. Either Dependabot filename alongside
    `renovate-dev` fails. Any explicit update policy must match the default branch.

@@ -27,8 +27,8 @@ import yaml
 # Use the ownership policy from the defining action checkout.
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "ci-update-ownership/scripts"))
 from validate_update_ownership import (
-    DEV_IGNORED_DIRS, DEV_PRESET, OwnershipError, admitted_preset, dependabot_config, load_json,
-    validate_config_files, validate_renovate, validate_updater_selection,
+    DEV_IGNORED_DIRS, DEV_PRESET, OwnershipError, dependabot_config, hosted_repository_is_fork,
+    repository_preset, validate_updater_selection,
 )
 
 IGNORED_DIRS = {
@@ -435,26 +435,14 @@ def surface_is_unmanaged(surface: Surface, unmanaged: list[UnmanagedSurface]) ->
 
 def validate(root: Path, config_path: Path, default_branch: str) -> list[str]:
     errors: list[str] = []
-    wrapper = root / "renovate.json"
-    wrapper_config = {}
-    if wrapper.is_file() and not wrapper.is_symlink():
-        try:
-            wrapper_config = load_json(wrapper)
-        except OwnershipError:
-            pass  # An unreadable wrapper cannot establish coverage. Check Dependabot below.
-    preset = admitted_preset(wrapper_config)
     try:
         config_path = dependabot_config(root, config_path)
+        preset = repository_preset(root, Path("renovate.json"), default_branch, is_fork=hosted_repository_is_fork())
         validate_updater_selection(preset, config_path)
-        if config_path is None and preset == DEV_PRESET:
-            validate_config_files(root, Path("renovate.json"))
-            validate_renovate(wrapper_config, default_branch)
+        if preset == DEV_PRESET:
             errors = list(dev_coverage_errors(root, detect_surfaces(root, renovate_dev=True)))
             if not errors:
-                if wrapper_config.get("enabled") is False:
-                    print(f"Renovate is configured and paused through {preset}.")
-                else:
-                    print(f"Renovate covers all detected dependency surfaces through {preset}.")
+                print(f"Renovate covers all detected dependency surfaces through {preset}.")
             return errors
     except OwnershipError as error:
         return [str(error)]

@@ -211,6 +211,12 @@ projection observer recognizes a human source merge or a qualified historical na
 
 ## Dependency Proposal Enrollment
 
+**Organization-wide Renovate setup.** Reconcile every non-archived ForgingAlpha repository with the Mend installation on **All repositories**, including forks, new repositories, transfers and unarchives. Investigate every missing or silent job.
+
+1. Publish the [inherited configuration](../templates/renovate/org-inherited-config.json) on the default branch of `ForgingAlpha/renovate-config` as `org-inherited-config.json`. The template extends the shared weekly preset and sets `onboarding: false` and `requireConfig: "optional"`. Keep existing wrappers through cutover. [Mend inherited config](https://docs.renovatebot.com/mend-hosted/hosted-apps-config/#inherited-config) · [Renovate configuration modes](https://docs.renovatebot.com/self-hosted-configuration/#requireconfig)
+2. At the organization level, enable **Automated PRs** and **Disable Repo-level Override**. Turn off **Silent mode**, **Require config file** and **Create onboarding PRs**. Verify effective settings on existing repositories. [Mend portal configuration](https://docs.mend.io/integrations/latest/configure-github-cloud-for-sca)
+3. Before releasing CI that accepts a missing weekly wrapper, verify a hosted run on a non-fork with no config. Confirm Mend loaded the weekly preset, processed the default branch interactively and kept automerge off. Verify an active fork with `"forkProcessing": "enabled"` in root `renovate.json` and verify a qualified `renovate-dev` repository separately. Check new repositories against the same policy even when they have no dependencies yet. [Mend fork processing](https://docs.renovatebot.com/mend-hosted/hosted-apps-config/#fork-processing)
+
 **One-time organization ruleset cutover (Leo).**
 
 1. Turn off `allow_auto_merge` in every repository where it is enabled, including main-only
@@ -294,7 +300,7 @@ Verify the restored effective rules.
   Check that each package replacement also opens a separate PR for human review.
   Open dev PRs may rebase after the window.
   Use `"dependencyDashboardApproval": true` to hold only new routine proposals.
-  Set `"enabled": false` to stop all Renovate updates, including security automerge. To freeze
+  Revalidate the release batch if a Renovate merge advances `dev` during a hold. To freeze
   production, hold the promotion PR for the adopted release route. Review the dependency changes
   on each required promotion PR. On direct-release sites, verify CodeQL, Copilot review and the
   release browser matrix on the `dev` to `main` PR. Renovate PRs into `dev` for routine updates
@@ -302,19 +308,16 @@ Verify the restored effective rules.
   Dependabot security PR into `dev`, including during updater overlap, verify the REQ-013 CodeQL
   result on its exact source head before Leo merges it. Workers Builds deploys only `main`.
 
-For the central and weekly presets, retain the existing enrollment procedure.
+For the inherited weekly policy and existing weekly wrappers, verify the following.
 
 - Confirm the ordinary updater target against REQ-027, the current default/update
   coupling and the separate security target. Reconcile conflicts through the
   owning qualified transition; this checklist chooses no new default branch.
   Confirm required exact human review and protected merge gates. Verify that the
   organization's Mend Renovate App installation can access the repository.
-- Review the Mend onboarding PR against the observed default branch. Check the
-  root `renovate.json` against the [minimal consumer example](../README.md#dependency-and-security-flow).
-  Confirm enrollment through the reviewed config and check which managers Mend
-  discovers. An organization `renovate-config`
-  repository with a `default.json` can take precedence during discovery. Verify
-  which preset Mend actually selected. Existing consumers may retain the
+- Check the hosted job's resolved preset, managers and default branch. If the
+  repository has a root wrapper, check it against the [consumer examples](../README.md#dependency-and-security-flow).
+  Existing consumers may retain the
   `renovate-weekly` alias, an explicit matching base, and reviewed package splits.
   Keep the local update-policy file for an assigned runtime profile. Reconcile
   existing updater PRs at cutover so each dependency has one ordinary updater.

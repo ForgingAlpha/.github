@@ -126,7 +126,7 @@ class Fixture:
         self.head = self.git("rev-parse", "HEAD").strip()
 
     def event(self):
-        repo = {"id": ENTRY["repository_id"], "full_name": ENTRY["repository"]}
+        repo = {"id": ENTRY["repository_id"], "full_name": ENTRY["repository"], "fork": False}
         return {"repository": repo, "number": 1, "pull_request": {
             "base": {"repo": repo, "ref": self.branch, "sha": self.base},
             "head": {"repo": repo, "ref": "dev" if self.branch == "main" else "feature/docs", "sha": self.head}}}
@@ -178,6 +178,22 @@ class AdmissionTests(unittest.TestCase):
         self.assertNotIn("AGENTS.md", texts)  # Canonical text is checked once.
         self.assertNotIn("CLAUDE.md", texts)
         self.assertFalse(baseline.policy.incomplete_baseline(baseline.policy.baseline_statuses(self.fixture.root)))
+
+    def test_active_documentation_fork_requires_only_the_discovery_marker(self):
+        event = self.fixture.event()
+        event["repository"]["fork"] = True
+        event_path = Path(self.temp.name) / "event.json"
+        event_path.write_text(json.dumps(event))
+        with patch.dict(os.environ, {"GITHUB_EVENT_PATH": str(event_path)}):
+            with self.assertRaisesRegex(ValueError, "require the Renovate fork marker"):
+                baseline.admit_tree(self.fixture.root, self.fixture.head)
+            self.fixture.write("renovate.json", '{"forkProcessing":"enabled"}')
+            self.fixture.commit()
+            baseline.admit_tree(self.fixture.root, self.fixture.head)
+            self.fixture.write("renovate.json", '{"forkProcessing":"enabled","enabled":false}')
+            self.fixture.commit()
+            with self.assertRaisesRegex(ValueError, "only the Renovate fork marker"):
+                baseline.admit_tree(self.fixture.root, self.fixture.head)
 
     def test_declared_json_is_data_not_an_additional_required_input(self):
         for name in baseline.DATA_PATHS:

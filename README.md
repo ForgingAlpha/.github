@@ -61,7 +61,7 @@ automation without copying workflow logic between repositories.
 - Every versioned dependency, runtime, tool, Action, image, and external plugin
   has exactly one discoverable update owner; unmanaged version literals fail
   required CI.
-- Renovate owns normal external updates across supported manifests, locks, and
+- Every non-archived ForgingAlpha repository uses Mend Renovate. Renovate owns normal external updates across supported manifests, locks, and
   annotated literals. Internal `ForgingAlpha/.github@main` references follow
   the protected, human-reviewed merge path. Cooled normal updates follow the repository's
   ordinary integration route through pull requests with exact-head CI. In repositories using `renovate-dev`,
@@ -353,13 +353,10 @@ derived projections rather than independent owners.
 
 #### REQ-012 - Normal Update Cooldown
 
-Every maintained repository SHALL receive automatic proposals for eligible
-Renovate-owned dependency patches as part of standard repository setup.
-This covers repositories provisioned for ongoing maintenance and existing
-repositories the operator identifies as maintained. Existing repositories move
-to the same policy within their authorized rollout under REQ-018. Dependency
-coverage under REQ-011 continues throughout the transition. No repository-level
-patch opt-in or CI profile enrollment SHALL be required.
+Mend Renovate SHALL run on every non-archived ForgingAlpha repository. Repositories cannot opt in or opt out.
+The organization SHALL apply the weekly preset to existing, new, transferred and unarchived repositories, including forks.
+CI profile enrollment and rollout lists SHALL NOT determine Renovate coverage. The organization SHALL verify automatic
+proposals for eligible dependency patches under REQ-018 and preserve dependency coverage under REQ-011 during rollout.
 
 Renovate SHALL evaluate normal updates daily and use these minimum release ages.
 
@@ -645,15 +642,15 @@ owns security remediation and SHALL NOT create normal version-update pull reques
 
 **Fit:** A transition verifies the intended repository, ordinary target, package
 coverage and updater access before transferring ownership. The control-plane
-operator SHALL record the authorized repository identities in the rollout's
-change record. A shared preset change SHALL account for all current inheritors
-and preserve the existing policy outside that recorded scope. Required CI validates
+operator SHALL reconcile the rollout record with all non-archived repositories.
+A shared preset change SHALL account for every repository that inherits it, including those without a local file. Required CI validates
 the central presets, repository coverage and absence of overlapping normal-update ownership.
 Repositories using `renovate-config` or `renovate-weekly` SHALL keep a Dependabot
 inventory. CI checks its coverage of every surface and requires zero normal
 PR capacity. A `renovate-dev` repository SHALL omit both
-`.github/dependabot.yml` and `.github/dependabot.yaml`. Each enrolled repository
-selects its sole normal-update owner through its reviewed root Renovate config.
+`.github/dependabot.yml` and `.github/dependabot.yaml`. A repository without a local config inherits
+the weekly policy and requires zero-limit Dependabot coverage for its detected dependency surfaces.
+CI SHALL reject local configurations that disable Renovate. Active forks SHALL keep `"forkProcessing": "enabled"` in root `renovate.json`.
 Any explicit owner SHALL be `renovate`. Any explicit base SHALL match the selected preset's target,
 `dev` for `renovate-dev` or the observed default branch for the weekly presets. A change of normal-update ownership leaves
 no overlap or unmanaged interval.
@@ -1000,7 +997,7 @@ Missing or changed registration, candidate, base, or required protections
 SHALL fail admission.
 
 The only permitted paths are `README.md`, `docs/governing-source-bindings.json`,
-`AGENTS.md` and `CLAUDE.md`. The trusted check SHALL
+`AGENTS.md` and `CLAUDE.md`, plus root `renovate.json` containing only `{"forkProcessing":"enabled"}` on an active fork. The trusted check SHALL
 verify the root-only main selection, the actual section bytes and upstream
 bindings, both pointers and all tracked Markdown. It SHALL reject additional
 paths, symlinks, executable modes and competing sources. The complete result
@@ -1801,12 +1798,15 @@ not restore artifacts across incompatible OTP/Elixir combinations.
 
 ### Dependency And Security Flow
 
-The root `renovate.json` selects who proposes normal updates and security fixes.
+Mend applies the organization's weekly preset without an onboarding PR or a local file on non-forks.
+Publish the [inherited configuration template](templates/renovate/org-inherited-config.json) as
+`ForgingAlpha/renovate-config/org-inherited-config.json` on that repository's default branch. It extends this repository's
+weekly preset and sets `onboarding: false` and `requireConfig: "optional"`. A default preset discovered during onboarding alone
+does not apply it to a repository without a config. [Renovate presets](https://docs.renovatebot.com/config-presets/#grouporganization-level-presets) · [Mend hosted configuration](https://docs.renovatebot.com/mend-hosted/hosted-apps-config/#inherited-config) · [Renovate configuration modes](https://docs.renovatebot.com/self-hosted-configuration/#requireconfig)
 
-Mend Renovate can discover the organization's [weekly preset](renovate-config.json)
-and propose a root `renovate.json` during onboarding. Review the onboarding PR
-against the repository's actual default branch. The root file needs only
-the preset selection when the ordinary target is the default.
+Mend skips forks by default on an **All repositories** installation. Each active fork needs root `renovate.json` on
+its default branch with `{"forkProcessing":"enabled"}`, or the same field alongside its approved preset.
+Existing non-fork weekly wrappers can retain the following form. [Mend fork processing](https://docs.renovatebot.com/mend-hosted/hosted-apps-config/#fork-processing)
 
 ```json
 {
@@ -1823,21 +1823,19 @@ the owner and default branch. If present, its owner and base must agree.
 Consumers assigned a runtime profile retain that file, its `runtime_profile`
 declaration and the runtime-profile check of the assignment and locked projection.
 
-Any active repository whose protected default branch is `dev` may select the dev preset through its reviewed root `renovate.json`. [Dev preset](renovate-dev.json)
+To enable Renovate's own eligible merges into `dev`, qualify the protected `dev` default branch under REQ-024 and select the dev preset in a reviewed root `renovate.json`. All other repositories receive weekly proposals for Leo to merge. [Dev preset](renovate-dev.json)
 
 ```json
 { "extends": ["local>ForgingAlpha/.github:renovate-dev"] }
 ```
 
 The dev preset owns the base selection, the non-dev guard and the two PR types
-(routine and security). The wrapper permits only an optional `$schema` string
-and two Renovate pause controls. `"dependencyDashboardApproval": true` holds only new
-routine proposals for dashboard approval. `"enabled": false` stops all Renovate
-updates, including security automerge. Coverage CI still validates the configuration
-and reports Renovate as configured and paused. To freeze production,
+(routine and security). Alongside the preset and fork setting, the wrapper permits an optional `$schema` string
+and `"dependencyDashboardApproval": true` to hold new routine proposals for dashboard approval.
+CI rejects `"enabled": false` on every route. To freeze production,
 hold the promotion PR for the adopted release route.
 
-Required CI checks the consumer's root config with `ci-update-ownership` and
+Required CI checks the inherited weekly route or the consumer's root config with `ci-update-ownership` and
 `ci-dependabot-coverage`. Only `renovate-dev` covers dependencies without a
 Dependabot config. With this preset, CI requires that file to be absent and checks
 tracked dependency surfaces against the preset's ignored directories. It uses
@@ -1847,7 +1845,7 @@ constraint (`-c`) includes must point to files with a discoverable name such as
 Dockerfiles and Compose files under `vendor/` or `examples/` are unmanaged by
 `renovate-dev`, even when a Compose file elsewhere builds from one of those Dockerfiles.
 Each external Action SHA pin requires a version or branch comment.
-Both `renovate-config` and `renovate-weekly` require a zero-limit Dependabot inventory. At cutover the
+Explicit `renovate-config` and `renovate-weekly` wrappers require a zero-limit Dependabot inventory. The inherited weekly route requires that inventory wherever dependency surfaces are detected. At cutover the
 operator verifies repository identity, App access, the effective preset,
 manager discovery, target protections and required CI. Reconcile open routine
 proposals so coverage continues.

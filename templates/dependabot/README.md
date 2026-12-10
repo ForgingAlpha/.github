@@ -7,8 +7,8 @@ until a hosted run shows Renovate opening a lockfile-only PR for a transitive np
 
 For a legacy repository, select a template through the
 [operator checklist](../../docs/operator-checklist.md#dependency-proposal-enrollment).
-For a new repository with a managed dependency, review the root `renovate.json`
-that extends the [organization's weekly preset](../../renovate-config.json).
+Each active repository inherits the [organization's weekly preset](../../renovate-config.json).
+An active fork requires `"forkProcessing": "enabled"` in root `renovate.json`.
 The [consumer configuration in this repository](../../renovate.json) uses GitHub's actual default branch.
 Keep `.github/update-policy.json` when it carries a runtime profile assignment.
 Include any missing ecosystem blocks or coverage exceptions in the enrollment

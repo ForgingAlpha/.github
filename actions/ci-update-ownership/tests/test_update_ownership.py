@@ -74,6 +74,15 @@ class UpdateOwnershipTest(unittest.TestCase):
                                       "--weekly-preset", str(Path(directory) / "missing.json")], capture_output=True)
             self.assertNotEqual(missing.returncode, 0)
 
+    def test_mend_inherited_config_runs_weekly_without_onboarding(self):
+        config = update_ownership.load_json(ROOT / "templates/renovate/org-inherited-config.json")
+        self.assertEqual(config, {
+            "$schema": "https://docs.renovatebot.com/renovate-inherited-schema.json",
+            "extends": [update_ownership.CENTRAL_PRESET],
+            "onboarding": False,
+            "requireConfig": "optional",
+        })
+
     def test_weekly_alias_has_one_direction_and_no_overrides(self):
         alias = update_ownership.load_json(ROOT / "renovate-weekly.json")
         update_ownership.validate_weekly_preset(alias)
@@ -165,11 +174,11 @@ class UpdateOwnershipTest(unittest.TestCase):
             with self.subTest(changes=changes), self.assertRaises(update_ownership.OwnershipError):
                 update_ownership.validate_dev_preset(changed)
 
-    def test_dev_wrapper_only_admits_documented_pauses(self):
+    def test_dev_wrapper_can_hold_new_proposals_but_cannot_disable_renovate(self):
         wrapper = {"extends": [update_ownership.DEV_PRESET]}
-        for extra in ({}, {"$schema": "url"}, {"enabled": False}, {"dependencyDashboardApproval": True}):
+        for extra in ({}, {"$schema": "url"}, {"forkProcessing": "enabled"}, {"dependencyDashboardApproval": True}):
             update_ownership.validate_renovate(dict(wrapper, **extra), "dev")
-        for extra in ({"baseBranchPatterns": ["dev"]}, {"packageRules": []}, {"enabled": True}, {"enabled": 0},
+        for extra in ({"baseBranchPatterns": ["dev"]}, {"packageRules": []}, {"enabled": False}, {"enabled": True}, {"enabled": 0},
                       {"dependencyDashboardApproval": False}, {"dependencyDashboardApproval": 1}, {"$schema": {}},
                       {"vulnerabilityAlerts": {"enabled": False}}, {"automerge": False}):
             with self.subTest(extra=extra), self.assertRaises(update_ownership.OwnershipError):
@@ -258,7 +267,34 @@ class UpdateOwnershipTest(unittest.TestCase):
                 (root / "renovate.json").write_text(json.dumps(dict(self.renovate, baseBranchPatterns=["other"])))
                 self.assertNotEqual(self.run_owned_action(root, default_branch=branch).returncode, 0)
             (root / "renovate.json").unlink()
-            self.assertNotEqual(self.run_owned_action(root).returncode, 0)
+            inherited = self.run_owned_action(root)
+            self.assertEqual(inherited.returncode, 0, inherited.stderr)
+            self.assertIn("inherited weekly preset", inherited.stdout)
+
+    def test_hosted_fork_requires_the_marker_on_the_target_repository(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            wrapper = root / "renovate.json"
+            event = root / "event.json"
+            env = {"GITHUB_EVENT_PATH": str(event)}
+            event.write_text(json.dumps({"repository": {"fork": True}}))
+            for config in (None, {"extends": [update_ownership.DEV_PRESET]},
+                           {"extends": [update_ownership.DEV_PRESET], "forkProcessing": "disabled"}):
+                if config is not None:
+                    wrapper.write_text(json.dumps(config))
+                result = self.run_owned_action(root, "dev", env)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("active forks require", result.stderr)
+            for config in ({"forkProcessing": "enabled"},
+                           {"extends": [update_ownership.DEV_PRESET], "forkProcessing": "enabled"}):
+                wrapper.write_text(json.dumps(config))
+                result = self.run_owned_action(root, "dev", env)
+                self.assertEqual(result.returncode, 0, result.stderr)
+            wrapper.unlink()
+            event.write_text(json.dumps({"repository": {"fork": False}, "pull_request": {"head": {"repo": {"fork": True}}}}))
+            self.assertEqual(self.run_owned_action(root, "dev", env).returncode, 0)
+            event.write_text(json.dumps({"repository": {}}))
+            self.assertNotEqual(self.run_owned_action(root, "dev", env).returncode, 0)
 
     def test_owned_action_rejects_malformed_or_conflicting_consumer_policy(self):
         policy = {"schema_version": 1, "normal_update_owner": "renovate", "base_branch": "main"}
@@ -656,7 +692,7 @@ class UpdateOwnershipTest(unittest.TestCase):
                 with self.assertRaises(update_ownership.OwnershipError):
                     update_ownership.validate_central_preset(config)
 
-    def test_exactly_one_canonical_repository_config_is_required(self):
+    def test_only_the_canonical_repository_config_is_allowed(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             canonical = root / "renovate.json"
@@ -680,7 +716,7 @@ class UpdateOwnershipTest(unittest.TestCase):
             update_ownership.validate_config_files(alias, canonical)
             canonical.rename(root / "other.json")
             canonical.symlink_to(root / "other.json")
-            with self.assertRaisesRegex(update_ownership.OwnershipError, "one regular file"):
+            with self.assertRaisesRegex(update_ownership.OwnershipError, "regular file"):
                 update_ownership.validate_config_files(alias, canonical)
 
     def test_every_official_alternate_config_name_is_rejected(self):
@@ -710,7 +746,7 @@ class UpdateOwnershipTest(unittest.TestCase):
             target.write_text(json.dumps(self.renovate), encoding="utf-8")
             canonical = root / "renovate.json"
             canonical.symlink_to(target)
-            with self.assertRaisesRegex(update_ownership.OwnershipError, "one regular file"):
+            with self.assertRaisesRegex(update_ownership.OwnershipError, "regular file"):
                 update_ownership.validate_config_files(root, canonical)
 
 
