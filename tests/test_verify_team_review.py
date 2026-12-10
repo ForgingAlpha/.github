@@ -493,6 +493,7 @@ class DevRulesetExportTests(unittest.TestCase):
                      (dict(twin, bypass_actors=[*apps, dict(admin, bypass_mode="always")]), False),
                      (dict(twin, bypass_actors=[*apps, admin, admin]), False),
                      (dict(twin, bypass_actors=[*apps, admin, dict(apps[0], actor_id=77)]), False),
+                     (dict(twin, bypass_actors={"admin": admin, "renovate": apps[0], "dependabot": apps[1]}), False),
                      ({k: v for k, v in twin.items() if k != "bypass_actors"}, False),
                      (dict(twin, rules=[*twin["rules"], {"type": "deletion"}]), False),
                      (dict(twin, conditions=original["conditions"]), False)]

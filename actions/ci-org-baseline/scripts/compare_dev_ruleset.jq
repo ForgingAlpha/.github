@@ -1,7 +1,8 @@
 # jq -es -f compare_dev_ruleset.jq ORIGINAL.json TWIN.json
 # Compare policy fields from full organization exports, ignoring server-assigned metadata.
 def actors:
-  .bypass_actors | map(
+  .bypass_actors | if type != "array" then error("expected the full bypass_actors array") end
+  | map(
     if has("actor_id") then [.actor_type, .actor_id, .bypass_mode]
     else error("bypass actor is missing actor_id") end
   ) | sort;
@@ -21,6 +22,7 @@ if length != 2 then error("supply the original export and its twin") end
 | (($original | has("id") | not) or $original.id == $id)
   and ($original | org_branch)
   and (($original | actors) == $admin)
+  and ($original.rules | type == "array")
   and ([$original.rules[].type] == [$rule_type])
   and ($twin.name == $name and ($twin | org_branch))
   and ($twin.conditions == {repository_name: {include: ["~ALL"], exclude: []},
