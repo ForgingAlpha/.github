@@ -559,8 +559,14 @@ incomplete, capped, mismatched, or duplicate pull-request file enumeration.
 
 On each promotion PR required by the adopted release route, a human reviewer checks
 the `renovate-dev` dependency changes, including security fixes. Direct-release sites using
-this preset defer CodeQL, Copilot review and the release browser matrix until the `dev` to `main` promotion.
-Leo merges it and Workers Builds deploys only `main`. To freeze releases, hold the promotion PR.
+this preset run CodeQL, Copilot review and the release browser matrix on the `dev` to `main`
+promotion. Only routine Renovate PRs may defer CodeQL until that promotion. Leo merges the
+promotion PR and Workers Builds deploys only `main`. To freeze releases, hold the promotion PR.
+
+Before Leo merges a Dependabot security PR into `dev`, including during overlap with Renovate,
+REQ-013 requires source classification and trusted aggregate CodeQL on the exact source head.
+CodeQL must succeed unless the classified lockfile-only patch and the check meet the neutral
+exception in REQ-013.
 
 A projected security production pull request SHALL receive fresh strict `main`-target CI
 and CodeQL on its exact current head and base. Read-only verification SHALL
@@ -1050,11 +1056,8 @@ Leo SHALL review and merge the PR under the usual production gates. The App SHAL
 then open a PR to `dev` from a temporary `backmerge/<slug>` cut from the resulting
 `main`. Merge it before the next promotion from `dev` toward `main`.
 
-On an active `direct` or `staged` production route, a security fix SHALL reach `main` within
-7 calendar days of landing in `dev` unless Leo sets another deadline. Bring the ordinary
-promotion forward if needed, with all required checks and reviews. Only a qualifying Dependabot
-fix can use the authorized security projection. A Renovate fix follows ordinary promotion
-unless the repository is enrolled in `emergency-main` and uses that procedure.
+Only a qualifying Dependabot fix can use the authorized security projection. A Renovate fix
+follows ordinary promotion unless the repository is enrolled in `emergency-main` and uses that procedure.
 
 Before the first paid production release, qualify the commercial application's
 actual staging environment and release route. The accountable release owner
@@ -1085,7 +1088,6 @@ Verify admission checks the live same-repository PR and protected base tip, and 
 forks and emergency admission to `staging`. Check the PR record for App authorship
 and Leo's review and merge of the exact revision. Verify the App opened the back-merge
 from the resulting `main` tip and it landed in `dev` before the next promotion.
-On an active `direct` or `staged` production route, compare the security fix's `dev` and `main` merge dates against the applicable deadline.
 
 #### REQ-028 - Consumer Qualification
 

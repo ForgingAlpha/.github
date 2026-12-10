@@ -98,13 +98,6 @@ and the repository ID is enrolled in `emergency-main` in `actions/ci-merge-flow/
    and the check rejects `main` as a head into `dev`. Land the back-merge before the
    next promotion from `dev` toward `main`.
 
-### Security fix promotion
-
-On an active `direct` or `staged` production route, promote a security fix to `main` within
-7 calendar days of its `dev` merge unless Leo sets another deadline. Check both merge dates even
-if the alert closed on `dev`. Bring the ordinary promotion forward if needed. Only qualifying
-Dependabot fixes can use security projection, and the emergency route requires enrollment.
-
 ## Shared Checks, Main Source And Recovery
 
 - Require complete exact-head CI, coherent candidate and affected-consumer checks,
@@ -160,12 +153,14 @@ Dependabot fixes can use security projection, and the emergency route requires e
   writing. Serialize by repository and source head without cancellation.
   Require classification before the protected source merge; an identical retry
   preserves its completion time and cannot manufacture pre-merge evidence.
-- The source merge must have ordered parents `[classified base, head]`
-  and the classified head tree. Record the actual merge actor and time. For a `dev`
-  source, verify designated human review of the exact head before Leo personally merges
-  the PR. Leo reviews and merges a
-  `main` source. Classification and required exact-head CI/CodeQL precede that merge. Later unrelated `dev` movement is allowed for a
-  separate-dev source.
+- Before Leo merges a Dependabot security source PR, verify classification, passing CI and
+  successful trusted aggregate CodeQL on the exact source head. Accept a neutral CodeQL
+  result only when classification proves a lockfile-only patch and the trusted check's output
+  and sole PR pointer match the specified no-configurations-found condition. [REQ-013](../README.md#req-013---immediate-security-updates)
+- For a `dev` source, verify designated human review of the exact head before Leo personally
+  merges the PR. Leo reviews and merges a `main` source. Verify the source merge has ordered
+  parents `[classified base, head]` and the classified head tree. Record the actual merge actor
+  and time. Later unrelated `dev` movement is allowed for a separate-dev source.
 
 ### Separate-dev source and production projection
 
@@ -301,7 +296,9 @@ Verify the restored effective rules.
   Set `"enabled": false` to stop all Renovate updates, including security automerge. To freeze
   production, hold the promotion PR for the adopted release route. Review the dependency changes
   on each required promotion PR. On direct-release sites, verify CodeQL, Copilot review and the
-  release browser matrix on the `dev` to `main` PR. Workers Builds deploys only `main`.
+  release browser matrix on the `dev` to `main` PR. Only routine Renovate PRs may defer CodeQL
+  until promotion. During updater overlap, verify CodeQL on the Dependabot source head before
+  Leo merges into `dev`. Workers Builds deploys only `main`.
 
 For the central and weekly presets, retain the existing enrollment procedure.
 
