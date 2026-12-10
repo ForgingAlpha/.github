@@ -235,7 +235,12 @@ def pip_include_errors(root: Path, pending: list[Path], tracked: set[str]) -> It
                     yield (f"{path}: WHAT: pip includes {target} under a renovate-dev ignorePaths directory. "
                            "WHY: Renovate skips the included file during dependency discovery. "
                            "HOW: move the file outside the ignored directory and update its include.")
-                elif target.as_posix() in tracked:
+                    continue
+                if not RENOVATE_PIP_FILE.fullmatch(target.name):
+                    yield (f"{path}: WHAT: pip includes {target}, which Renovate's pip_requirements manager does not discover. "
+                           "WHY: dependencies pinned only in this file receive no updates. "
+                           "HOW: rename it to a supported name such as requirements-prod.txt and update the include.")
+                if target.as_posix() in tracked:
                     pending.append(target)
         except (LookupError, OSError, SyntaxError, ValueError) as error:
             yield (f"{path}: WHAT: cannot inspect pip requirements ({error}). "

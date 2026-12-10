@@ -390,10 +390,13 @@ retain their required locks and integrity checks. Each proposal follows REQ-024.
 The central and weekly presets disable both `automerge` and `platformAutomerge`.
 Only `renovate-dev` enables `automerge`, for eligible PRs into `dev` including
 separate majors. GitHub Actions minor and patch updates automerge after 3 days,
-and majors after 30 days. Version pins remain eligible for automerge. Each GitHub
-Actions digest pin or refresh opens in a separate PR without a release-age wait
-and requires human review. Each package replacement also requires a separate
-human-reviewed PR. Renovate calls the PR merge API for a merge commit.
+and majors after 30 days. Each GitHub Actions pin or digest refresh (`pin`,
+`pinDigest`, `digest`) opens in a separate PR without a release-age wait and
+requires human review. This includes pinning a floating tag such as `@v4` or
+updating a SHA when its `# v4` tag moves. Renovate supplies no release timestamp
+for `pin` updates. Version pins for other managers remain eligible for automerge.
+Each package replacement also requires a separate human-reviewed PR.
+Renovate calls the PR merge API for a merge commit.
 All three presets keep `platformAutomerge` disabled. Shared
 automation becomes active on protected `main` after its complete gates pass.
 
@@ -824,7 +827,7 @@ protected `dev` base. Every required check on the current revision and base, inc
   same-repository `renovate/**` branches into `dev` in repositories extending
   `local>ForgingAlpha/.github:renovate-dev`. This includes majors, each in a separate PR
   after the 30-day minimum release age. Renovate SHALL use the PR merge API with a merge
-  commit. REQ-012 requires human review for GitHub Actions digest updates and package replacements.
+  commit. REQ-012 requires human review for GitHub Actions pins, digest refreshes and package replacements.
 - Dependabot security PRs SHALL satisfy REQ-013 and receive designated team approval of
   the exact head. A human merges the approved PR. Dependabot's bypass applies only when
   Dependabot is the acting identity. GitHub retired the `@dependabot merge` command on
@@ -1820,11 +1823,13 @@ Required CI checks the consumer's root config with `ci-update-ownership` and
 `ci-dependabot-coverage`. Only `renovate-dev` covers dependencies without a
 Dependabot config. With this preset, CI requires that file to be absent and checks
 tracked dependency surfaces against the preset's ignored directories. It uses
-Renovate's filename pattern for pip requirements and rejects local requirement
-(`-r`) and constraint (`-c`) includes into ignored directories, including nested
-references to files with other names. Each external Action SHA pin requires
-a version or branch comment. Both `renovate-config`
-and `renovate-weekly` require a zero-limit Dependabot inventory. At cutover the
+Renovate's filename pattern for pip requirements. Local requirement (`-r`) and
+constraint (`-c`) includes must point to files with a discoverable name such as
+`requirements-prod.txt` outside ignored directories. CI also checks nested includes.
+Dockerfiles and Compose files under `vendor/` or `examples/` are unmanaged by
+`renovate-dev`, even when a Compose file elsewhere builds from one of those Dockerfiles.
+Each external Action SHA pin requires a version or branch comment.
+Both `renovate-config` and `renovate-weekly` require a zero-limit Dependabot inventory. At cutover the
 operator verifies repository identity, App access, the effective preset,
 manager discovery, target protections and required CI. Reconcile open routine
 proposals so coverage continues.

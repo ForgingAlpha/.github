@@ -207,7 +207,8 @@ class CheckDependabotCoverageTest(unittest.TestCase):
         )
 
         errors = self.validate()
-        self.assertEqual(len(errors), len(targets), errors)
+        self.assertEqual(len(errors), 1 + len(targets), errors)
+        self.assertIn("app/test-requirements.pip: WHAT: pip includes app/config/base.in, which Renovate", "\n".join(errors))
         for path in targets:
             self.assertIn(f"app/config/base.in: WHAT: pip includes {path} under a renovate-dev ignorePaths directory",
                           "\n".join(errors))
@@ -216,13 +217,30 @@ class CheckDependabotCoverageTest(unittest.TestCase):
         self.write_dependabot([])
         self.assertEqual(self.validate(), [])
 
-    def test_dev_ignores_comments_urls_and_similarly_named_pip_files(self):
+    def test_dev_reports_only_the_local_include_among_comments_urls_and_similarly_named_pip_files(self):
         self.write_text("renovate.json", json.dumps({"extends": [checker.DEV_PRESET]}))
         self.write_text("app/requirements.prod.txt", "# -r ../vendor/pins.in\n"
                         "--constraint https://example.org/vendor/pins.in\n"
                         "-r ../vendor/../vendor-tools/constraints.in\n")
         self.write_text("vendor-tools/constraints.in", "idna==3.6\n")
         self.write_text("vendor/requirements-prod-linux.txt", "idna==3.6\n")
+        errors = self.validate()
+        self.assertEqual(len(errors), 1, errors)
+        self.assertIn("app/requirements.prod.txt: WHAT: pip includes vendor-tools/constraints.in, which Renovate", errors[0])
+
+    def test_dev_rejects_unmatched_pip_includes_and_accepts_a_renamed_requirements_file(self):
+        self.write_text("renovate.json", json.dumps({"extends": [checker.DEV_PRESET]}))
+        for target in ("deps/runtime.txt", "constraints.txt"):
+            with self.subTest(target=target):
+                self.write_text("requirements.txt", f"-r {target}\n")
+                self.write_text(target, "idna==3.6\n")
+                errors = self.validate()
+                self.assertEqual(len(errors), 1, errors)
+                self.assertIn(f"requirements.txt: WHAT: pip includes {target}", errors[0])
+                self.assertIn("pip_requirements", errors[0])
+
+        self.run_git("mv", "deps/runtime.txt", "deps/requirements-prod.txt")
+        self.write_text("requirements.txt", "-r deps/requirements-prod.txt\n")
         self.assertEqual(self.validate(), [])
 
     def test_dev_checks_each_action_pin_and_reports_its_source_line(self):

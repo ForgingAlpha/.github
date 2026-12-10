@@ -281,8 +281,9 @@ projection observer recognizes a human source merge or a qualified historical na
   on a current base with resolved threads, green `CI` and every required workflow.
   Confirm no bypass on quality, scanning or branch-safety rules.
 - Verify Tuesday batch creation and that each eligible major automerges into `dev` in a separate PR after 30 days. Check that
-  GitHub Actions minor and patch updates automerge after 3 days. Confirm each GitHub Actions digest pin
-  or refresh opens without a release-age wait in a separate PR and awaits human review.
+  GitHub Actions minor and patch updates automerge after 3 days. Confirm each GitHub Actions
+  `pin`, `pinDigest` or `digest` update opens in a separate PR without a release-age wait
+  and awaits human review, including SHA changes caused by a moving `# v4` tag.
   Check that each package replacement also opens a separate PR for human review.
   Open dev PRs may rebase after the window.
   Use `"dependencyDashboardApproval": true` to hold only new routine proposals.

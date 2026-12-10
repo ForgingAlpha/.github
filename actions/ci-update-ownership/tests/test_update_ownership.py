@@ -158,7 +158,7 @@ class UpdateOwnershipTest(unittest.TestCase):
                                (3, {"automerge": True}), (3, {"groupName": "weekly dependencies"}),
                                (4, {"matchManagers": ["github-actions", "dockerfile"]}),
                                (4, {"matchUpdateTypes": ["digest"]}), (4, {"matchUpdateTypes": ["pinDigest"]}),
-                               (4, {"matchUpdateTypes": ["digest", "pinDigest", "pin"]}),
+                               (4, {"matchUpdateTypes": ["digest", "pinDigest"]}),
                                (4, {"enabled": False}), (4, {"automerge": True}), (4, {"groupName": "weekly dependencies"})):
             changed = copy.deepcopy(dev)
             changed["packageRules"][index].update(changes)

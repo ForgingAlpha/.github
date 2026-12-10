@@ -22,9 +22,9 @@
       "groupName": null
     },
     {
-      "description": "Require human review for GitHub Actions digest pins and refreshes",
+      "description": "Require human review for GitHub Actions pins and digest refreshes",
       "matchManagers": ["github-actions"],
-      "matchUpdateTypes": ["digest", "pinDigest"],
+      "matchUpdateTypes": ["digest", "pinDigest", "pin"],
       "automerge": false,
       "groupName": null
     }
